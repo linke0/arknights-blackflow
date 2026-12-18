@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     赞助入口  sponsor.html
+     ----------------------------------------------------------------------------
+     用途：说清「免费 / 赞助」两档差别，并提供兑换入口把账号升到 pro。
+     现状（与代码一致，不夸大）：
+       免费  —— 全部玩法工具：地图规划、节点速查、藏品池、节点表、机制、统计
+       赞助  —— 额外解锁规划器里的「自定义五维权重」（自己调资源/战力/风险/信息/目标）
+     兑换是本地演示：auth.js 里有一张码表，输入后把当前会话的 role 改成 pro。
+     真实项目必须由服务端校验订单再发权限，页面底部有说明。
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache,no-store,must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>赞助 · 黑流树海</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<style>
+  .hero{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:14px;
+    padding:22px 22px 20px;background:
+      radial-gradient(90% 140% at 12% 0%, rgba(232,163,61,.14), transparent 60%),
+      radial-gradient(80% 120% at 90% 10%, rgba(63,224,200,.10), transparent 60%),
+      linear-gradient(180deg,#0A1512,#08110E)}
+  .hero h1{margin:6px 0 8px}
+  .hero p{margin:0;max-width:620px;color:var(--dim);font-size:13.5px;line-height:1.8}
+
+  /* 两张档位卡并排，赞助那张描金边 */
+  .tiers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+  .tier{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:16px;
+    display:flex;flex-direction:column;gap:10px}
+  .tier.pro{border-color:rgba(232,163,61,.45);
+    background:linear-gradient(180deg,rgba(232,163,61,.07),rgba(13,24,36,.7))}
+  .tier .hd{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+  .tier .hd h3{margin:0;font-size:17px}
+  .tier .price{font-family:var(--mono);font-size:12px;color:var(--faint)}
+  .tier.pro .price{color:var(--amber)}
+  .tier ul{margin:0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:7px}
+  .tier li{display:flex;gap:8px;font-size:13px;color:var(--dim);line-height:1.6}
+  .tier li i{flex:0 0 auto;width:14px;text-align:center;color:var(--cyan);font-style:normal}
+  .tier li.off{color:var(--faint)}
+  .tier li.off i{color:var(--faint)}
+
+  /* 兑换区 */
+  .redeem{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:10px;align-items:end;
+    margin-top:6px}
+  .status{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:14px;
+    padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+  .status .cur{font-family:var(--mono);font-size:11px;color:var(--faint)}
+  .status b{font-size:14px}
+
+  @media (max-width:760px){
+    .tiers{grid-template-columns:1fr}
+    .redeem{grid-template-columns:1fr}
+  }
+  /* 扫码赞赏：左边码、右边三步。手机上下堆叠 */
+  .pay{display:flex;gap:22px;align-items:center;background:var(--panel);
+    border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:16px 0}
+  .pay .qr{flex:0 0 auto;background:#fff;border-radius:10px;padding:8px;
+    box-shadow:0 6px 18px rgba(0,0,0,.18)}
+  /* 186px 在手机上偏小：微信扫一扫要看清那圈放射纹，太小容易扫不出。
+     放到 236px，并且整张图可点开原图（640px）当备用。 */
+  .pay .qr img{display:block;width:236px;height:236px;border-radius:6px;cursor:zoom-in}
+  .pay .qr a{display:block;line-height:0}
+  .pay .qr .zoom{margin-top:6px;font-size:11px;color:#8A9A93;text-align:center;
+    font-family:var(--mono);letter-spacing:.02em}
+  .pay .steps{min-width:0}
+  .pay .steps h3{margin:0 0 8px;font-size:14px;color:var(--fg)}
+  .pay .steps ol{margin:0;padding-left:18px;color:var(--dim);font-size:13px;line-height:2}
+  .pay .steps b{color:var(--amber);font-family:var(--mono)}
+  .pay .steps .tip{margin:10px 0 0;font-size:12px;color:var(--faint)}
+  @media(max-width:560px){
+    .pay{flex-direction:column;align-items:flex-start;gap:14px}
+    .pay .qr{margin:0 auto}
+  }
+  /* 兑换码折叠框：默认收起，扫码付款这条主路径不该被表单抢注意力 */
+  .redeem-box{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+  .redeem-box summary{cursor:pointer;font-size:13px;color:var(--dim);list-style:none}
+  .redeem-box summary::-webkit-details-marker{display:none}
+  .redeem-box summary:before{content:"▸";color:var(--faint);font-size:11px;margin-right:6px}
+  .redeem-box[open] summary:before{content:"▾"}
+</style>
+<!-- role-boot: 首帧前写好角色，避免导航管理段闪一下（改这里要重跑 tools/gen_nav.py） -->
+<script>
+try{
+  var _s = JSON.parse(localStorage.getItem("heiliu-session") || "null");
+  document.documentElement.setAttribute("data-role", (_s && _s.role) || "guest");
+}catch(e){
+  document.documentElement.setAttribute("data-role", "guest");
+}
+</script>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html"><span class="mark">BT</span>黑流领航</a>
+  <span class="path">更多 / 赞助</span>
+  <span class="sp"></span>
+  <span class="ver">1.0</span>
+</div>
+<div class="app">
+  <aside class="side">
+  <div class="theme-card">
+    <div class="kicker">THEME</div>
+    <b>沉沦者的黑流树海</b>
+    <span>ROGUE 6 · 平面探索</span>
+  </div>
+  <div class="grp">探索</div>
+  <a href="index.html"><span class="i">01</span>档案</a>
+  <a href="nodes.html"><span class="i">02</span>节点<span class="meta">27</span></a>
+  <a href="mechanics.html"><span class="i">03</span>机制</a>
+  <a href="relics.html"><span class="i">04</span>藏品池<span class="meta">301</span></a>
+  <a href="nodetable.html"><span class="i">05</span>节点表</a>
+  <a href="stats.html"><span class="i">06</span>统计</a>
+  <a href="community.html"><span class="i">07</span>广场</a>
+  <a href="friends.html"><span class="i">08</span>好友</a>
+  <div class="grp">工具</div>
+  <a href="planner.html"><span class="i">09</span>地图规划<span class="meta">64</span></a>
+  <div class="grp" data-admin>管理</div>
+  <a data-admin href="users.html"><span class="i">10</span>用户管理</a>
+  <a data-admin href="moderation.html"><span class="i">11</span>内容管理</a>
+  <div class="grp">更多</div>
+  <a class="on" href="sponsor.html"><span class="i">12</span>赞助</a>
+  <a href="about.html"><span class="i">13</span>关于</a>
+  <div class="side-foot">数据：路标档案 / 游戏内口径<br>口径见「机制速查」</div>
+</aside>
+
+  <main class="content">
+    <div class="hero">
+      <div class="kicker">SUPPORT</div>
+      <h1>赞赏</h1>
+      <p>全部玩法工具免费。赞赏只解锁<strong>自定义五维权重</strong>。</p>
+    </div>
+
+    <!-- ① 扫码赞赏：主路径。不跳第三方、不用登录别的站，扫完码私信一句就行 -->
+    <div class="pay">
+      <div class="qr">
+        <a href="assets/sponsor-qr.jpg" target="_blank" rel="noopener" title="点开原图，扫不出时用">
+          <img src="assets/sponsor-qr.jpg" alt="微信赞赏码">
+        </a>
+        <div class="zoom">看不清？点开大图</div>
+      </div>
+      <div class="steps">
+        <h3>扫码赞赏</h3>
+        <ol>
+          <li>微信扫码，金额随意</li>
+          <li>赞赏码<strong>没有备注框</strong>，付完把<strong>网站昵称</strong>私信我（或加微信 <b>BBUDONTNO</b>）</li>
+          <li>我在后台开通，<strong>刷新页面</strong>就能用自定义权重</li>
+        </ol>
+        <p class="tip">付款卡住了再加微信；平时不用加。</p>
+      </div>
+    </div>
+
+    <div class="status" id="status"></div>
+
+    <!-- ② 两档对比。只写已经在用的差异；没做完的不列进卖点 -->
+    <div class="tiers">
+      <div class="tier">
+        <div class="hd"><h3>免费</h3><span class="price">¥0 · 登录即可</span></div>
+        <ul>
+          <li><i>✓</i><span>地图规划：64 张构造、四向连通、Top-3 路线</span></li>
+          <li><i>✓</i><span>节点速查：27 类节点五维、四种目标模式</span></li>
+          <li><i>✓</i><span>藏品池：301 件，含图标、售价、池内概率</span></li>
+          <li><i>✓</i><span>节点表：距离范围 / 数量范围 / 出现概率 / 各层事件</span></li>
+          <li><i>✓</i><span>机制速查、数据统计、截图识别放置</span></li>
+          <li class="off"><i>—</i><span>自定义五维权重</span></li>
+        </ul>
+      </div>
+
+      <div class="tier pro">
+        <div class="hd"><h3>赞助</h3><span class="price">解锁全部 · 扫码赞赏</span></div>
+        <ul>
+          <li><i>✓</i><span>包含免费档的全部内容</span></li>
+          <li><i>✓</i><span><b style="color:var(--amber)">自定义五维权重</b>：规划器里六个滑条，实时重算</span></li>
+          <li><i>✓</i><span>权重自动归一化，结果仍可解释、可比较</span></li>
+        </ul>
+        <!-- 获取方式放在档位卡里：看完权益就知道下一步该做什么 -->
+        <div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(232,163,61,.22);
+          font-size:12.5px;color:var(--dim);line-height:1.8">
+          扫上面的赞赏码，赞赏后私信我昵称，我在后台开通。
+        </div>
+      </div>
+    </div>
+
+    <!-- ③ 兑换码：保险路径。扫码付款那步出问题时，我私信发一个码做兜底 -->
+    <details class="redeem-box">
+      <summary>收到兑换码了？在这里兑换</summary>
+      <div class="card" style="margin-top:10px">
+        <div class="redeem">
+          <div class="field" style="margin:0">
+            <label>兑换码</label>
+            <input id="code" type="text" placeholder="HEILIU-XXXX" autocomplete="off">
+          </div>
+          <button class="btn primary" id="redeemBtn">兑换</button>
+        </div>
+        <div class="msg" id="msg" style="margin-top:10px"></div>
+        <p class="hint" style="margin:10px 0 0">
+          码由我私信发给你，一码一人、用过即失效。兑换后刷新页面生效。
+        </p>
+      </div>
+    </details>
+
+    <footer class="foot">
+      <span>黑流领航 · 非官方二次创作</span>
+    </footer>
+  </main>
+</div>
+
+<script src="js/auth.js?v=20245e6d"></script>
+<script>
+/* ----------------------------------------------------------------------------
+ * 赞助页逻辑，三件事：
+ *   ① 顶部状态：当前账号与档位（未登录则提示去登录）
+ *   ② 兑换：调 Auth.upgrade(code)，成功后就地刷新状态，不用重新登录
+ *   ③ 已是赞助/管理员时，按钮置灰并说明原因
+ * ------------------------------------------------------------------------- */
+(function(){
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s == null ? '' : s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+  function renderStatus(){
+    const u = window.Auth ? Auth.user() : null;
+    const box = $("#status");
+    if (!u){
+      box.innerHTML = `<span class="cur">未登录</span>
+        <b>登录后才能兑换赞助码</b>
+        <a class="btn sm" href="login.html?next=sponsor.html">去登录 →</a>`;
+      $("#redeemBtn").disabled = true;
+      $("#redeemBtn").style.opacity = ".5";
+      return;
+    }
+    const label = Auth.ROLE_LABEL[u.role] || u.role;
+    // pro 权益读 Auth.pro()（role 授予 OR 有效赞助），不看 user.role 是否等于 pro
+    const isPro = window.Auth && Auth.pro ? Auth.pro() : (u.role === "pro" || u.role === "admin");
+    box.innerHTML = `<span class="cur">当前账号</span>
+      <b>${esc(u.name)}</b>
+      <span class="tag" style="${isPro ? 'color:#E8B366;border-color:rgba(232,163,61,.5)' : ''}">${esc(isPro ? (u.role === "admin" ? label : "已解锁") : label)}</span>
+      <span class="hint" style="margin-left:auto">
+        ${isPro ? '已解锁自定义权重，可直接在规划器里使用' : '兑换后可解锁自定义权重'}</span>`;
+    $("#redeemBtn").disabled = isPro;
+    $("#redeemBtn").style.opacity = isPro ? ".5" : "1";
+    $("#redeemBtn").textContent = isPro ? "已解锁" : "兑换";
+  }
+
+  $("#redeemBtn").onclick = async () => {
+    const box = $("#msg");
+    const btn = $("#redeemBtn");
+    if (btn.disabled) return;
+    btn.disabled = true;
+    let r;
+    try {
+      r = window.Auth ? await Auth.upgrade($("#code").value) : { ok:false, msg:"鉴权脚本未加载" };
+    } finally {
+      btn.disabled = false;
+    }
+    box.className = "msg on " + (r.ok ? "ok" : "bad");
+    box.textContent = r.msg;
+    if (r.ok){
+      $("#code").value = "";
+      renderStatus();
+      // 给用户一个直接的下一步，而不是留在原地
+      setTimeout(() => { box.innerHTML = r.msg + ' · <a href="planner.html">去规划器试试 →</a>'; }, 300);
+    }
+  };
+
+  $("#code").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") $("#redeemBtn").click();
+  });
+
+  renderStatus();
+})();
+</script>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     表浏览器  database.html
+     ----------------------------------------------------------------------------
+     管理端页面（只有 admin 能进，玩家访问会看到 403）。
+     把后端 34 张表的真实结构做成可浏览界面：
+       左栏  表列表（按域分组 + 搜索 + 域筛选）
+       右栏  选中表的详情（字段 / 约束与索引 / 引用关系）
+
+     数据来源：schema-data.js（由 tools/export_schema.py 从 models.py 生成，
+     不要手改这个数据文件，表结构变了重新跑脚本即可）。
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>表浏览器 · 黑流领航</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<!-- role-boot: 首帧前写好角色，避免导航管理段闪一下（改这里要重跑 tools/gen_nav.py） -->
+<script>
+try{
+  var _s = JSON.parse(localStorage.getItem("heiliu-session") || "null");
+  document.documentElement.setAttribute("data-role", (_s && _s.role) || "guest");
+}catch(e){
+  document.documentElement.setAttribute("data-role", "guest");
+}
+</script>
+</head>
+<body>
+<!-- 顶栏：面包屑标明这是「工具 / 表浏览器」 -->
+<div class="topbar">
+  <a class="brand" href="index.html"><span class="mark">BT</span>黑流领航</a>
+  <span class="path">工具 / 表浏览器</span>
+  <span class="sp"></span>
+  <span class="ver">1.0</span>
+</div>
+<div class="app">
+  <!-- 侧栏：本页高亮「表浏览器」（管理段，只有管理员能看到这一项） -->
+  <aside class="side">
+  <div class="theme-card">
+    <div class="kicker">THEME</div>
+    <b>沉沦者的黑流树海</b>
+    <span>ROGUE 6 · 平面探索</span>
+  </div>
+  <div class="grp">探索</div>
+  <a href="index.html"><span class="i">01</span>档案</a>
+  <a href="nodes.html"><span class="i">02</span>节点<span class="meta">27</span></a>
+  <a href="mechanics.html"><span class="i">03</span>机制</a>
+  <a href="relics.html"><span class="i">04</span>藏品池<span class="meta">301</span></a>
+  <a href="nodetable.html"><span class="i">05</span>节点表</a>
+  <a href="stats.html"><span class="i">06</span>统计</a>
+  <a href="community.html"><span class="i">07</span>广场</a>
+  <a href="friends.html"><span class="i">08</span>好友</a>
+  <div class="grp">工具</div>
+  <a href="planner.html"><span class="i">09</span>地图规划<span class="meta">64</span></a>
+  <div class="grp" data-admin>管理</div>
+  <a data-admin href="users.html"><span class="i">10</span>用户管理</a>
+  <a data-admin href="moderation.html"><span class="i">11</span>内容管理</a>
+  <div class="grp">更多</div>
+  <a href="sponsor.html"><span class="i">12</span>赞助</a>
+  <a href="about.html"><span class="i">13</span>关于</a>
+  <div class="side-foot">数据：路标档案 / 游戏内口径<br>口径见「机制速查」</div>
+</aside>
+
+  <main class="content">
+    <div class="kicker">TOOL / SCHEMA BROWSER</div>
+    <h1>表浏览器</h1>
+    <p class="lead">34 张表的真实结构：字段类型、可空、主键外键、唯一约束、CHECK 与索引。搜表名或字段名都能命中。</p>
+
+    <!-- 左右两栏布局（.dbl）：左侧列表固定较窄，右侧详情占满剩余宽度 -->
+    <div class="dbl" style="margin-top:16px">
+      <!-- 左栏：搜索框 → 域筛选按钮 → 表列表（#tlist 由 database.js 渲染） -->
+      <section>
+        <div class="field" style="margin-bottom:8px">
+          <input id="q" type="search" placeholder="搜索表名 / 字段名 / 说明…">
+        </div>
+        <div class="seg" id="doms" style="margin-bottom:8px"></div>
+        <div class="tlist" id="tlist"></div>
+      </section>
+
+      <!-- 右栏：详情容器，选中表后整体重写；空态提示「选择左侧一张表」 -->
+      <section id="detail" class="panel">
+        <p class="hint">选择左侧一张表。</p>
+      </section>
+    </div>
+
+    <footer class="foot">
+      <span>黑流领航 · 数据库设计改表实战</span>
+      <span>非官方二次创作 · 版权归上海鹰角网络科技有限公司</span>
+    </footer>
+  </main>
+</div>
+<!-- schema-data 提供表结构 → database.js 渲染 → auth.js 最后做登录与角色校验（非 admin 直接 403） -->
+<script src="js/schema-data.js?v=a401d8ba"></script>
+<script src="js/database.js?v=7335e381"></script>
+<script src="js/auth.js?v=20245e6d"></script>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

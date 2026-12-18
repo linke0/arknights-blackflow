@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     关于  about.html
+     ----------------------------------------------------------------------------
+     交代三件事，避免读者误解这个工具的定位：
+       它做什么     —— 规划、解释、对照
+       它不做什么   —— 不抓账号、不宣称最优解、不做权威数值发布
+       数据从哪来   —— 机制描述来自公开 wiki/攻略，权重是我们自己的经验值
+     最后是更新日志与版权声明。纯静态内容，无交互。
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache,no-store,must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>关于 · 黑流树海规划</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<!-- role-boot: 首帧前写好角色，避免导航管理段闪一下（改这里要重跑 tools/gen_nav.py） -->
+<script>
+try{
+  var _s = JSON.parse(localStorage.getItem("heiliu-session") || "null");
+  document.documentElement.setAttribute("data-role", (_s && _s.role) || "guest");
+}catch(e){
+  document.documentElement.setAttribute("data-role", "guest");
+}
+</script>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html"><span class="mark">BT</span>黑流领航</a>
+  <span class="path">更多 / 关于</span>
+  <span class="sp"></span>
+  <span class="ver">1.0</span>
+</div>
+<div class="app">
+  <!-- 侧栏：本页高亮「关于」（放在「更多」组） -->
+  <aside class="side">
+  <div class="theme-card">
+    <div class="kicker">THEME</div>
+    <b>沉沦者的黑流树海</b>
+    <span>ROGUE 6 · 平面探索</span>
+  </div>
+  <div class="grp">探索</div>
+  <a href="index.html"><span class="i">01</span>档案</a>
+  <a href="nodes.html"><span class="i">02</span>节点<span class="meta">27</span></a>
+  <a href="mechanics.html"><span class="i">03</span>机制</a>
+  <a href="relics.html"><span class="i">04</span>藏品池<span class="meta">301</span></a>
+  <a href="nodetable.html"><span class="i">05</span>节点表</a>
+  <a href="stats.html"><span class="i">06</span>统计</a>
+  <a href="community.html"><span class="i">07</span>广场</a>
+  <a href="friends.html"><span class="i">08</span>好友</a>
+  <div class="grp">工具</div>
+  <a href="planner.html"><span class="i">09</span>地图规划<span class="meta">64</span></a>
+  <div class="grp" data-admin>管理</div>
+  <a data-admin href="users.html"><span class="i">10</span>用户管理</a>
+  <a data-admin href="moderation.html"><span class="i">11</span>内容管理</a>
+  <div class="grp">更多</div>
+  <a href="sponsor.html"><span class="i">12</span>赞助</a>
+  <a class="on" href="about.html"><span class="i">13</span>关于</a>
+  <div class="side-foot">数据：路标档案 / 游戏内口径<br>口径见「机制速查」</div>
+</aside>
+
+  <main class="content">
+    <div class="kicker">ABOUT</div>
+    <h1>关于黑流领航</h1>
+    <!-- ① 能力边界（正面）：三张卡对应工具的三个价值点 -->
+    <h2>它做什么</h2>
+    <div class="grid g3">
+      <div class="card"><div class="kicker">规划路线</div><p style="margin:6px 0 0">层 I–VI + 追忆 + 树洞共 8 个楼层、64 张构造；也能手动画图，按行动力算 Top-3 并给出逐步得分。</p></div>
+      <div class="card"><div class="kicker">看懂分数</div><p style="margin:6px 0 0">每个节点的五维、每种模式的权重都能查，分数怎么来的可以自己核。</p></div>
+      <div class="card"><div class="kicker">核对依据</div><p style="margin:6px 0 0">机制速查与数据统计用来核对「为什么这么排」。</p></div>
+    </div>
+
+    <!-- ② 能力边界（反面）：主动说清不做什么，比吹功能更能建立信任 -->
+    <h2>它不做什么</h2>
+    <ul style="color:var(--dim);font-size:13.5px;line-height:2;padding-left:18px">
+      <li>不抓取你的账号数据，不接入游戏客户端。</li>
+      <li>不声称给出「唯一最优解」——权重是经验值，结果用于比较路线。</li>
+      <li>数值是经验值，和游戏内不一致时以游戏为准。</li>
+    </ul>
+
+    <!-- ③ 数据来源：区分「机制描述」（有公开出处）与「权重数值」（我们自己估的） -->
+    <h2>数据来源</h2>
+    <div class="tw">
+      <table>
+        <thead><tr><th>来源</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td>PRTS / 萌娘百科 / biligame wiki</td><td>移动规则、出口分类、节点效果等机制描述</td></tr>
+          <tr><td>B 站社区攻略（含里雪等攻略者）</td><td>路线运营思路与节点优先级的参考</td></tr>
+          <tr><td>本站节点库 / 地图库</td><td>五维、权重与 64 张构造</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- ④ 版本：对外只留当前正式版。开发阶段的历史记录对用户没有价值，
+         要追溯的看 docs / migration（那是给评审用的） -->
+    <h2>版本</h2>
+    <p style="color:var(--dim);font-size:13px;margin:6px 0 0">
+      <b class="mono" style="color:var(--cyan)">1.0</b>
+      <span style="color:var(--faint)">·</span> 正式上线
+    </p>
+
+    <!-- ⑤ 版权声明：二次创作必须写清，避免版权争议 -->
+    <div class="msg warn" style="margin-top:18px">
+      非官方二次创作工具，与上海鹰角网络科技有限公司无关。游戏内容、名称与美术风格版权归鹰角所有。
+    </div>
+
+    <footer class="foot">
+      <span>黑流领航 · 非官方二次创作</span>
+      <span>问题反馈：加微信 BBUDONTNO</span>
+    </footer>
+  </main>
+</div>
+<script src="js/auth.js?v=20245e6d"></script>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

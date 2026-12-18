@@ -1,0 +1,60 @@
+/* ============================================================================
+   入场页 #entry —— 仿「沉沦者的黑流树海」专题站首屏
+   ----------------------------------------------------------------------------
+   只在首次进站时由 js/entry.js 动态插入（index.html / login.html 引入）。
+   看过后 localStorage 记 bf_entry_v1=1，之后不创建节点，也不会去加载这几张图。
+   素材在 assets/entry/，版权归上海鹰角网络，仅非官方同人使用。
+   ========================================================================= */
+#entry{position:fixed;inset:0;z-index:9999;background:#020607;overflow:hidden;
+  display:flex;align-items:center;justify-content:center;
+  transition:opacity .55s ease, transform .55s ease}
+#entry.hide{opacity:0;transform:scale(1.04);pointer-events:none}
+
+/* 主视觉：缓慢推近（Ken Burns），比静止图多一点「镜头在动」的感觉 */
+#entry .e-bg{position:absolute;inset:0;background:#020607 url(../assets/entry/bg.jpg) center/cover no-repeat;
+  transform:scale(1.07);animation:ePush 18s ease-out forwards}
+@keyframes ePush{to{transform:scale(1)}}
+
+/* 暗角：四周压暗，把中间让给标题 */
+#entry .e-veil{position:absolute;inset:0;
+  background:radial-gradient(ellipse at 50% 44%,transparent 30%,rgba(2,6,8,.5) 76%,rgba(2,6,8,.92) 100%)}
+
+/* 竖向光晕：呼吸闪烁，叠在标题后面 */
+#entry .e-light{position:absolute;left:50%;top:42%;width:min(560px,86vw);height:min(820px,110vh);
+  transform:translate(-50%,-50%);background:url(../assets/entry/light.png) center/contain no-repeat;
+  mix-blend-mode:screen;opacity:.3;animation:eBreath 5.6s ease-in-out infinite;pointer-events:none}
+@keyframes eBreath{0%,100%{opacity:.2}50%{opacity:.48}}
+
+/* 尘埃粒子（canvas 自己画） */
+#eDust{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+
+/* 标题 + 进入按钮 */
+#entry .e-box{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;
+  gap:30px;padding:0 20px;transform:translateY(-2vh)}
+#entry .e-title{width:min(760px,84vw);height:auto;opacity:0;transform:translateY(16px) scale(.975);
+  filter:drop-shadow(0 10px 34px rgba(0,0,0,.65));
+  animation:eTitle 1.15s .25s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes eTitle{to{opacity:1;transform:none}}
+
+#entry .e-enter{position:relative;width:min(310px,64vw);padding:0;border:0;background:none;cursor:pointer;
+  opacity:0;transform:translateY(10px);animation:eBtn .75s .9s ease forwards}
+#entry .e-enter img{display:block;width:100%;height:auto;transition:filter .25s ease;
+  filter:drop-shadow(0 6px 18px rgba(190,35,45,.35))}
+#entry .e-enter:hover img,#entry .e-enter:focus-visible img{
+  filter:drop-shadow(0 4px 24px rgba(255,90,95,.6)) brightness(1.08)}
+#entry .e-enter:focus-visible{outline:none}
+#entry .e-enter span{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);
+  font-size:clamp(14px,2.1vw,17px);letter-spacing:.42em;padding-left:.42em;
+  color:#F5EEE6;font-weight:600;text-shadow:0 1px 6px rgba(0,0,0,.85);pointer-events:none}
+@keyframes eBtn{to{opacity:1;transform:none}}
+
+#entry .e-foot{position:absolute;left:0;right:0;bottom:14px;z-index:2;text-align:center;
+  font-size:11px;letter-spacing:.05em;color:rgba(205,218,224,.4)}
+
+@media (max-width:560px){
+  #entry .e-box{gap:20px}
+  #entry .e-enter{width:min(250px,68vw)}
+}
+@media (prefers-reduced-motion:reduce){
+  #entry .e-bg,#entry .e-title,#entry .e-enter,#entry .e-light{animation:none;opacity:1;transform:none}
+}

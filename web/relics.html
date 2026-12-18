@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     藏品池  relics.html
+     ----------------------------------------------------------------------------
+     数据来自 relics-data.js（由 tools/gen_relics.py 从路标档案生成）：
+       301 件池内藏品，含稀有度、分类、诡意行商售价、游戏内描述、所属池，
+       以及本地的藏品图标 web/assets/relics/<iconId>.webp。
+
+     页面四块：
+       统计条   —— 总数、有售价数、分类/稀有度分布
+       筛选     —— 搜索（名称/池子/描述）+ 稀有度 + 分类 + 售价 + 排序
+       卡片网格 —— 图标、名称、稀有度、售价、概率、池子
+       详情弹窗 —— 点卡片看描述、效果全文与全部所属池
+
+     纯前端筛选，不依赖其他业务脚本（除 auth.js 做登录校验）。
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache,no-store,must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>藏品池 · 黑流树海</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<style>
+  /* 卡片：上排「图标 + 名称/稀有度/售价」，中段效果摘要（两行截断），底部概率与池子 */
+  .rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(252px,1fr));gap:10px;margin-top:12px}
+  .rcard{position:relative;border:1px solid var(--line);border-radius:11px;background:var(--panel);
+    padding:11px 12px 10px;display:flex;flex-direction:column;gap:8px;cursor:pointer;
+    transition:border-color .16s,background .16s,transform .16s,box-shadow .16s}
+  /* 左上角一条稀有度色带：不点开也能一眼分档 */
+  .rcard::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;
+    border-radius:0 3px 3px 0;background:var(--line2);opacity:.85}
+  .rcard[data-r="SUPER_RARE"]::before{background:#E8B366}
+  .rcard[data-r="RARE"]::before{background:#8FB9CB}
+  .rcard[data-r="NORMAL"]::before{background:#7E95A4}
+  .rcard:hover{border-color:rgba(63,224,200,.45);background:var(--panel2);
+    transform:translateY(-2px);box-shadow:0 8px 22px rgba(0,0,0,.35)}
+  .rcard .top{display:flex;gap:10px;align-items:flex-start;min-width:0}
+  .rcard .hd{min-width:0;flex:1;display:flex;flex-direction:column;gap:4px}
+  /* 图标框：深底 + 内发光，和游戏内档案一致 */
+  .rcard .ic{width:52px;height:52px;flex:0 0 auto;border-radius:8px;display:grid;place-items:center;
+    background:radial-gradient(circle at 50% 42%,rgba(63,224,200,.10),rgba(8,18,15,.9) 70%);
+    border:1px solid rgba(63,224,200,.18)}
+  .rcard .ic img{width:44px;height:44px;object-fit:contain;display:block}
+  .rcard .ic.none{color:var(--faint);font-size:10px;font-family:var(--mono)}
+  .rcard .info{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
+  .rcard .nm{font-size:13px;color:var(--fg);font-weight:600;line-height:1.3;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rcard .rar{font-family:var(--mono);font-size:9.5px;padding:1px 5px;border-radius:999px;
+    border:1px solid var(--line);white-space:nowrap}
+  .rar.SUPER_RARE{color:#E8B366;border-color:rgba(232,163,61,.5);background:rgba(232,163,61,.08)}
+  .rar.RARE{color:#8FB9CB;border-color:rgba(143,185,203,.5);background:rgba(143,185,203,.08)}
+  .rar.NORMAL{color:var(--dim);border-color:var(--line)}
+  .rcard .line{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .rcard .price{font-family:var(--mono);font-size:11.5px;color:#E8B366}
+  .rcard .price.none{color:var(--faint)}
+  .rcard .prob{font-family:var(--mono);font-size:11px;color:var(--cyan)}
+  .rcard .pool{font-size:10px;color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* 效果摘要：两行截断，够看清「这藏品干什么」，全文在详情里 */
+  .rcard .eff{margin:0;font-size:11.5px;line-height:1.55;color:var(--dim);
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+    min-height:3.1em;border-left:1px solid rgba(63,224,200,.18);padding-left:8px}
+  .rcard .eff.none{color:var(--faint);font-style:italic}
+  .rcard .ft{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto}
+  .bar2{height:3px;border-radius:2px;background:var(--panel2);overflow:hidden}
+  .bar2 i{display:block;height:100%;background:var(--cyan);opacity:.65}
+
+  /* 详情弹窗 */
+  .rd{position:fixed;inset:0;background:rgba(0,0,0,.66);display:none;z-index:90;padding:40px 16px}
+  .rd.on{display:block}
+  .rd .box{max-width:560px;margin:0 auto;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;padding:18px;position:relative}
+  .rd .box .x{position:absolute;right:12px;top:8px;background:none;border:0;color:var(--faint);
+    font-size:20px;cursor:pointer}
+  .rd h3{margin:0 0 2px;font-size:17px}
+  .rd .meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+  .rd .hdbar{height:3px;border-radius:2px;margin:-6px 0 12px;background:var(--line2)}
+  .rd .hdbar.SUPER_RARE{background:linear-gradient(90deg,#E8B366,rgba(232,163,61,.15))}
+  .rd .hdbar.RARE{background:linear-gradient(90deg,#8FB9CB,rgba(143,185,203,.15))}
+  .rd .hdbar.NORMAL{background:linear-gradient(90deg,#7E95A4,rgba(126,145,136,.15))}
+  /* 效果正文：左侧青色竖线，和描述拉开层次 */
+  .rd .effbox{border-left:2px solid rgba(63,224,200,.55);background:rgba(63,224,200,.05);
+    border-radius:0 8px 8px 0;padding:9px 12px;margin:10px 0 2px;font-size:13px;
+    line-height:1.72;color:var(--fg)}
+  .rd .effbox .lb{display:block;font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;
+    color:var(--moss);margin-bottom:4px;text-transform:uppercase}
+  .rd .desc{margin:0;font-size:12.5px;line-height:1.75;color:var(--faint);font-style:italic}
+  .rd .kv{display:grid;grid-template-columns:74px minmax(0,1fr);gap:6px 10px;font-size:12.5px;
+    margin-top:10px;color:var(--dim)}
+  .rd .kv b{color:var(--moss);font-weight:400;font-family:var(--mono);font-size:11px}
+  .rd p{margin:0;line-height:1.7;font-size:13px}
+  @media (max-width:640px){
+    .rgrid{grid-template-columns:1fr}
+  }
+</style>
+<!-- role-boot: 首帧前写好角色，避免导航管理段闪一下（改这里要重跑 tools/gen_nav.py） -->
+<script>
+try{
+  var _s = JSON.parse(localStorage.getItem("heiliu-session") || "null");
+  document.documentElement.setAttribute("data-role", (_s && _s.role) || "guest");
+}catch(e){
+  document.documentElement.setAttribute("data-role", "guest");
+}
+</script>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html"><span class="mark">BT</span>黑流领航</a>
+  <span class="path">探索 / 藏品池</span>
+  <span class="sp"></span>
+  <span class="ver">1.0</span>
+</div>
+<div class="app">
+  <!-- 侧栏（全站统一模板，本页高亮藏品池） -->
+  <aside class="side">
+  <div class="theme-card">
+    <div class="kicker">THEME</div>
+    <b>沉沦者的黑流树海</b>
+    <span>ROGUE 6 · 平面探索</span>
+  </div>
+  <div class="grp">探索</div>
+  <a href="index.html"><span class="i">01</span>档案</a>
+  <a href="nodes.html"><span class="i">02</span>节点<span class="meta">27</span></a>
+  <a href="mechanics.html"><span class="i">03</span>机制</a>
+  <a class="on" href="relics.html"><span class="i">04</span>藏品池<span class="meta">301</span></a>
+  <a href="nodetable.html"><span class="i">05</span>节点表</a>
+  <a href="stats.html"><span class="i">06</span>统计</a>
+  <a href="community.html"><span class="i">07</span>广场</a>
+  <a href="friends.html"><span class="i">08</span>好友</a>
+  <div class="grp">工具</div>
+  <a href="planner.html"><span class="i">09</span>地图规划<span class="meta">64</span></a>
+  <div class="grp" data-admin>管理</div>
+  <a data-admin href="users.html"><span class="i">10</span>用户管理</a>
+  <a data-admin href="moderation.html"><span class="i">11</span>内容管理</a>
+  <div class="grp">更多</div>
+  <a href="sponsor.html"><span class="i">12</span>赞助</a>
+  <a href="about.html"><span class="i">13</span>关于</a>
+  <div class="side-foot">数据：路标档案 / 游戏内口径<br>口径见「机制速查」</div>
+</aside>
+
+  <main class="content">
+    <div class="kicker">ROGUE 6 / RELIC POOL</div>
+    <h1>藏品池</h1>
+
+    <!-- ① 统计条 -->
+    <div class="card" style="margin-top:14px" id="summary"></div>
+
+    <!-- ② 筛选：搜索 + 稀有度 + 分类 + 售价 + 排序 -->
+    <div class="grid" style="margin-top:12px;grid-template-columns:minmax(0,1.4fr) repeat(4,minmax(0,1fr));gap:10px">
+      <div class="field" style="margin:0">
+        <label>搜索</label>
+        <input id="q" type="search" placeholder="名称 / 池子 / 描述…">
+      </div>
+      <div class="field" style="margin:0">
+        <label>稀有度</label>
+        <select id="rar"></select>
+      </div>
+      <div class="field" style="margin:0">
+        <label>分类</label>
+        <select id="kind"></select>
+      </div>
+      <div class="field" style="margin:0">
+        <label>售价</label>
+        <select id="price">
+          <option value="all">全部</option>
+          <option value="known">仅有售价</option>
+          <option value="unknown">售价未确认</option>
+        </select>
+      </div>
+      <div class="field" style="margin:0">
+        <label>排序</label>
+        <select id="sort">
+          <option value="priceDesc">售价从高到低</option>
+          <option value="priceAsc">售价从低到高</option>
+          <option value="prob">池内概率从高到低</option>
+          <option value="name">名称</option>
+          <option value="rarity">稀有度</option>
+        </select>
+      </div>
+    </div>
+
+    <p class="hint" id="count" style="margin:10px 0 0"></p>
+    <!-- ③ 卡片网格 -->
+    <div class="rgrid" id="grid"></div>
+
+    <footer class="foot">
+      <span>黑流领航 · 非官方二次创作</span>
+      <span>藏品数据来源：路标 /data/archives/blackstream.json（2026-11-01）</span>
+    </footer>
+  </main>
+</div>
+
+<!-- ④ 详情弹窗 -->
+<div class="rd" id="rd"><div class="box" id="rdBox"></div></div>
+
+<script src="js/auth.js?v=20245e6d"></script>
+<script src="js/relics-data.js?v=d547551f"></script>
+<script>
+/* ----------------------------------------------------------------------------
+ * 藏品池前端逻辑，四件事：
+ *   ① 顶部统计（总数 / 有售价 / 稀有度分布）
+ *   ② 三个下拉的选项从数据去重生成
+ *   ③ 筛选 + 排序后重画卡片
+ *   ④ 点卡片弹详情（描述、效果、所属池）
+ * 301 件数据量很小，纯前端筛选，不分页。
+ * ------------------------------------------------------------------------- */
+(function(){
+  const DATA = window.RELICS || {};
+  const ALL = DATA.items || [];
+  const $ = (s) => document.querySelector(s);
+
+  const RAR_CN = { SUPER_RARE:'超稀有', RARE:'稀有', NORMAL:'普通', UNKNOWN:'未知' };
+  const RAR_ORDER = { SUPER_RARE:0, RARE:1, NORMAL:2, UNKNOWN:3 };
+
+  let kw = '', rar = '全部', kind = '全部', priceMode = 'all', sort = 'priceDesc';
+
+  // 同名池子会重复出现（同一物品被多个同池引用），展示前先去重
+  const uniq = (arr) => Array.from(new Set(arr || []));
+  const esc = (s) => String(s == null ? '' : s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+  /* ① 统计条 */
+  (function summary(){
+    const byRar = {}, byKind = {};
+    ALL.forEach(x => {
+      byRar[x.rarity] = (byRar[x.rarity]||0)+1;
+      byKind[x.kind] = (byKind[x.kind]||0)+1;
+    });
+    const maxRar = Math.max(...Object.values(byRar), 1);
+    const rarBars = Object.entries(byRar)
+      .sort((a,b) => (RAR_ORDER[a[0]]??9) - (RAR_ORDER[b[0]]??9))
+      .map(([k,v]) => `
+        <div style="margin-bottom:6px">
+          <div style="display:flex;justify-content:space-between;font-size:12px">
+            <span style="color:var(--dim)">${RAR_CN[k]||k}</span>
+            <span class="mono" style="color:var(--cyan)">${v}</span></div>
+          <div class="bar2"><i style="width:${Math.round(v/maxRar*100)}%"></i></div>
+        </div>`).join('');
+    const kindText = Object.entries(byKind)
+      .map(([k,v]) => `${k} <b style="color:var(--cyan)">${v}</b>`).join(' · ');
+    const priced = ALL.filter(x => x.price != null).length;
+
+    $('#summary').innerHTML = `
+      <div style="display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start">
+        <div>
+          <div class="kicker">TOTAL</div>
+          <div style="font-family:var(--mono);font-size:26px;color:var(--cyan);line-height:1.2">${ALL.length}</div>
+          <div class="hint">件 · ${kindText}</div>
+          <div class="hint" style="margin-top:6px">
+            有售价 <b style="color:#E8B366">${priced}</b> 件 ·
+            未确认 ${ALL.length - priced} 件 ·
+            有图标 ${ALL.filter(x=>x.icon).length} 件
+          </div>
+        </div>
+        <div style="flex:1;min-width:220px">${rarBars}</div>
+      </div>`;
+  })();
+
+  /* ② 下拉选项 */
+  const rarities = ['全部', ...Array.from(new Set(ALL.map(x => x.rarity)))
+    .sort((a,b) => (RAR_ORDER[a]??9) - (RAR_ORDER[b]??9))];
+  const kinds = ['全部', ...Array.from(new Set(ALL.map(x => x.kind)))];
+  $('#rar').innerHTML = rarities.map(r =>
+    `<option value="${r}">${r === '全部' ? '全部稀有度' : (RAR_CN[r]||r)}</option>`).join('');
+  $('#kind').innerHTML = kinds.map(k =>
+    `<option value="${k}">${k === '全部' ? '全部类别' : k}</option>`).join('');
+
+  /* ③ 渲染卡片 */
+  function render(){
+    let list = ALL.filter(x => {
+      if (rar !== '全部' && x.rarity !== rar) return false;
+      if (kind !== '全部' && x.kind !== kind) return false;
+      if (priceMode === 'known' && x.price == null) return false;
+      if (priceMode === 'unknown' && x.price != null) return false;
+      if (!kw) return true;
+      return (x.name + ' ' + (x.pools||[]).join(' ') + ' ' + (x.desc||''))
+        .toLowerCase().includes(kw);
+    });
+
+    if (sort === 'priceDesc')      list.sort((a,b) => (b.price ?? -1) - (a.price ?? -1) || a.name.localeCompare(b.name,'zh'));
+    else if (sort === 'priceAsc')  list.sort((a,b) => (a.price ?? 999) - (b.price ?? 999) || a.name.localeCompare(b.name,'zh'));
+    else if (sort === 'prob')      list.sort((a,b) => (b.prob ?? -1) - (a.prob ?? -1));
+    else if (sort === 'name')      list.sort((a,b) => a.name.localeCompare(b.name,'zh'));
+    else if (sort === 'rarity')    list.sort((a,b) => (RAR_ORDER[a.rarity]??9) - (RAR_ORDER[b.rarity]??9) || (b.price ?? -1) - (a.price ?? -1));
+
+    $('#count').textContent = `共 ${list.length} 件`;
+    $('#grid').innerHTML = list.map((x) => `
+      <div class="rcard" data-i="${ALL.indexOf(x)}" data-r="${x.rarity||''}">
+        <div class="top">
+          <div class="ic ${x.icon ? '' : 'none'}">
+            ${x.icon ? `<img src="${x.icon}" alt="${esc(x.name)}" loading="lazy">` : '无图'}
+          </div>
+          <div class="hd">
+            <span class="nm" title="${esc(x.name)}">${esc(x.name)}</span>
+            <div class="line">
+              <span class="rar ${x.rarity}">${RAR_CN[x.rarity]||x.rarity||'—'}</span>
+              <span class="price ${x.price == null ? 'none' : ''}">
+                ${x.price == null ? '售价未知' : x.price + ' 源石锭'}</span>
+            </div>
+          </div>
+        </div>
+        <p class="eff ${x.effect ? '' : 'none'}">${esc(x.effect || '效果待确认')}</p>
+        <div class="ft">
+          ${x.prob > 0 ? `<span class="prob">${x.prob.toFixed(2)}%</span>` : '<span class="pool">无概率</span>'}
+          <span class="pool" title="${esc(uniq(x.pools).join('、'))}">${esc(uniq(x.pools).slice(0,2).join(' / ') || x.kind)}</span>
+        </div>
+      </div>`).join('') || '<p class="hint">没有匹配的藏品。</p>';
+  }
+
+  /* ④ 详情弹窗 */
+  function openDetail(idx){
+    const x = ALL[idx];
+    if (!x) return;
+    $('#rdBox').innerHTML = `
+      <button class="x" id="rdClose">×</button>
+      <div class="hdbar ${x.rarity}"></div>
+      <div style="display:flex;gap:12px;align-items:center;margin-bottom:6px">
+        <div style="width:64px;height:64px;border-radius:12px;display:grid;place-items:center;flex:0 0 auto;
+          background:radial-gradient(circle at 50% 42%,rgba(63,224,200,.12),rgba(8,18,15,.92) 70%);
+          border:1px solid rgba(63,224,200,.2)">
+          ${x.icon ? `<img src="${x.icon}" alt="" style="width:54px;height:54px;object-fit:contain">` : ''}
+        </div>
+        <div style="min-width:0">
+          <h3>${esc(x.name)}</h3>
+          <div class="meta">
+            <span class="rar ${x.rarity}">${RAR_CN[x.rarity]||x.rarity||'—'}</span>
+            <span class="price ${x.price == null ? 'none' : ''}" style="font-size:12px">
+              ${x.price == null ? '售价未确认' : x.price + ' 源石锭'}</span>
+            <span class="tag">${esc(x.kind||'')}</span>
+          </div>
+        </div>
+      </div>
+      ${x.desc ? `<p class="desc">${esc(x.desc)}</p>` : ''}
+      <div class="effbox">
+        <span class="lb">效果</span>
+        ${esc(x.effect || '效果待确认')}
+      </div>
+      <div class="kv">
+        <b>池内概率</b><span>${x.prob > 0 ? x.prob.toFixed(2) + '%（有限样本）' : '—'}</span>
+        <b>所属池</b><span>${esc(uniq(x.pools).join('、') || '—')}</span>
+      </div>`;
+    $('#rd').classList.add('on');
+    $('#rdClose').onclick = closeDetail;
+  }
+  function closeDetail(){ $('#rd').classList.remove('on'); }
+  $('#rd').onclick = (e) => { if (e.target.id === 'rd') closeDetail(); };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail(); });
+
+  $('#grid').onclick = (e) => {
+    const card = e.target.closest('.rcard');
+    if (card) openDetail(Number(card.dataset.i));
+  };
+
+  $('#q').oninput = (e) => { kw = e.target.value.trim().toLowerCase(); render(); };
+  $('#rar').onchange = (e) => { rar = e.target.value; render(); };
+  $('#kind').onchange = (e) => { kind = e.target.value; render(); };
+  $('#price').onchange = (e) => { priceMode = e.target.value; render(); };
+  $('#sort').onchange = (e) => { sort = e.target.value; render(); };
+
+  render();
+})();
+</script>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     好友与私聊  friends.html
+     ----------------------------------------------------------------------------
+     左：好友列表（含未读角标）+ 加好友 + 待处理申请
+     右：聊天窗口，5 秒轮询增量拉新消息（不做 WebSocket，够用且没有断线重连的坑）
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache,no-store,must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>好友 · 黑流领航</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<!-- role-boot: 首帧前写好角色，避免导航管理段闪一下（改这里要重跑 tools/gen_nav.py） -->
+<script>
+try{
+  var _s = JSON.parse(localStorage.getItem("heiliu-session") || "null");
+  document.documentElement.setAttribute("data-role", (_s && _s.role) || "guest");
+}catch(e){
+  document.documentElement.setAttribute("data-role", "guest");
+}
+</script>
+<style>
+  .social{display:grid;grid-template-columns:270px 1fr;gap:14px;align-items:start}
+  @media(max-width:820px){
+    .social{grid-template-columns:1fr}
+    /* 手机上两块是上下堆叠的：好友区限高可滚 + 聊天区占下半屏，
+       否则一屏四块竖着排，选个好友得往下滚半天才看到聊天框。 */
+    .social > div:first-child{max-height:40vh;overflow:auto}
+    .chat{height:56vh;min-height:320px}
+    /* 空状态在手机上不需要 30px 上下留白，占屏太多 */
+    .empty{padding:16px 0}
+  }
+  .col{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .col h3{margin:0;padding:11px 13px;font-size:12px;color:var(--faint);letter-spacing:.08em;
+    border-bottom:1px solid var(--line);font-weight:500}
+  .add{display:flex;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line)}
+  .add input{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:7px;
+    color:var(--fg);padding:6px 9px;font-size:12.5px}
+  .flist{max-height:300px;overflow:auto}
+  .fitem{display:flex;align-items:center;gap:8px;padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--line)}
+  .fitem:hover{background:var(--panel2)}
+  .fitem.on{background:rgba(63,224,200,.07);border-left:2px solid var(--cyan)}
+  .fitem .n{flex:1;font-size:13px;color:var(--fg)}
+  .fitem .t{font-size:11px;color:var(--faint);white-space:nowrap}
+  .dot{min-width:16px;height:16px;line-height:16px;text-align:center;border-radius:9px;
+    background:var(--blood);color:#fff;font-size:10px;padding:0 4px}
+  .req{padding:8px 12px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--dim);
+    display:flex;align-items:center;gap:6px}
+  .req .n{flex:1;color:var(--fg)}
+
+  .chat{display:flex;flex-direction:column;height:520px}
+  .chat .head{padding:11px 14px;border-bottom:1px solid var(--line);font-size:13px;color:var(--fg)}
+  .msgs{flex:1;overflow:auto;padding:14px}
+  .msg{display:flex;margin-bottom:10px}
+  .msg .b{max-width:76%;padding:8px 12px;border-radius:10px;font-size:13.5px;line-height:1.65;
+    white-space:pre-wrap;word-break:break-word}
+  .msg.me{justify-content:flex-end}
+  .msg.me .b{background:rgba(63,224,200,.14);border:1px solid rgba(63,224,200,.32);color:var(--fg)}
+  .msg.other .b{background:var(--panel2);border:1px solid var(--line);color:var(--fg)}
+  .msg .time{font-size:10px;color:var(--faint);align-self:flex-end;margin:0 6px}
+  /* 撤回：平时不显示，鼠标悬停到这条消息上才出现，避免界面一直挂着按钮 */
+  .msg .recall{font-size:10px;color:var(--faint);align-self:flex-end;margin:0 6px;
+    cursor:pointer;opacity:0;transition:opacity .15s;white-space:nowrap}
+  .msg:hover .recall{opacity:1}
+  .msg .recall:hover{color:var(--blood)}
+  /* 已读回执：自己发的消息右下角一个小字，未读灰、已读淡青 */
+  .msg .seen{font-size:10px;color:var(--faint);align-self:flex-end;margin:0 6px;white-space:nowrap}
+  .msg .seen.on{color:var(--cyan)}
+  .sendrow{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
+  .sendrow input{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+    color:var(--fg);padding:9px 11px;font-size:13.5px}
+  .empty{color:var(--faint);text-align:center;padding:30px 0;font-size:13px}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);
+    background:var(--raise);border:1px solid var(--line2);color:var(--fg);border-radius:8px;
+    padding:10px 16px;font-size:13px;opacity:0;transition:.2s;z-index:60;pointer-events:none}
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .toast.err{border-color:rgba(178,58,58,.6);color:#F0B0B0}
+  /* 帖子/评论/私聊里的链接（由 RichText.rich 生成） */
+  a[target="_blank"]{color:var(--cyan);text-decoration:none}
+  a[target="_blank"]:hover{text-decoration:underline}
+  a[target="_blank"]{word-break:break-all}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <a class="brand" href="index.html"><span class="mark">BT</span>黑流领航</a>
+  <span class="path">探索 / 好友</span>
+  <span class="sp"></span>
+  <span class="ver">1.0</span>
+</div>
+
+<div class="app">
+  <aside class="side">
+  <div class="theme-card">
+    <div class="kicker">THEME</div>
+    <b>沉沦者的黑流树海</b>
+    <span>ROGUE 6 · 平面探索</span>
+  </div>
+  <div class="grp">探索</div>
+  <a href="index.html"><span class="i">01</span>档案</a>
+  <a href="nodes.html"><span class="i">02</span>节点<span class="meta">27</span></a>
+  <a href="mechanics.html"><span class="i">03</span>机制</a>
+  <a href="relics.html"><span class="i">04</span>藏品池<span class="meta">301</span></a>
+  <a href="nodetable.html"><span class="i">05</span>节点表</a>
+  <a href="stats.html"><span class="i">06</span>统计</a>
+  <a href="community.html"><span class="i">07</span>广场</a>
+  <a class="on" href="friends.html"><span class="i">08</span>好友</a>
+  <div class="grp">工具</div>
+  <a href="planner.html"><span class="i">09</span>地图规划<span class="meta">64</span></a>
+  <div class="grp" data-admin>管理</div>
+  <a data-admin href="users.html"><span class="i">10</span>用户管理</a>
+  <a data-admin href="moderation.html"><span class="i">11</span>内容管理</a>
+  <div class="grp">更多</div>
+  <a href="sponsor.html"><span class="i">12</span>赞助</a>
+  <a href="about.html"><span class="i">13</span>关于</a>
+  <div class="side-foot">数据：路标档案 / 游戏内口径<br>口径见「机制速查」</div>
+</aside>
+
+  <main class="content">
+    <div class="kicker">SOCIAL · FRIENDS &amp; DM</div>
+    <h1>好友</h1>
+
+    <div class="social">
+      <div>
+        <div class="col" style="margin-bottom:12px">
+          <h3>加好友</h3>
+          <div class="add">
+            <input id="nick" placeholder="对方的昵称" maxlength="64">
+            <button class="mini" id="add">申请</button>
+          </div>
+          <h3>待处理申请</h3>
+          <div id="requests"><div class="empty">加载中…</div></div>
+        </div>
+        <div class="col">
+          <h3>我的好友</h3>
+          <div class="flist" id="friends"><div class="empty">加载中…</div></div>
+        </div>
+      </div>
+
+      <div class="col chat">
+        <div class="head" id="chat-head" style="display:flex;align-items:center;gap:10px">
+          <span id="chat-title">选一个好友开始聊天</span>
+          <button class="mini danger" id="delFriend" hidden style="margin-left:auto"
+                  title="解除好友关系，聊天记录保留但不再能互发消息">删除好友</button>
+        </div>
+        <div class="msgs" id="msgs"><div class="empty">消息会显示在这里</div></div>
+        <div class="sendrow">
+          <input id="text" placeholder="说点什么…（回车发送）" maxlength="2000" disabled>
+          <button class="btn primary" id="send" disabled>发送</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="js/auth.js?v=20245e6d"></script>
+<script src="js/rich.js?v=36e8fd85"></script>
+<script src="js/friends.js?v=a1954f09"></script>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

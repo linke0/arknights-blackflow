@@ -1,0 +1,154 @@
+/* ============================================================================
+   黑流领航 · AI 客服「米格鲁」浮窗
+   ----------------------------------------------------------------------------
+   由 js/support.js 动态创建 DOM，本文件只负责外观。
+   色值全部取自 app.css 的 :root 变量，和整站深色主题一致，不另起一套配色。
+   ========================================================================== */
+#bfsRoot{position:fixed;right:18px;bottom:18px;z-index:940;font-family:var(--sans);color:var(--fg)}
+#bfsRoot *{box-sizing:border-box}
+
+/* ---------------- 悬浮按钮：44px 圆球，只写 AI，按住可拖动 ---------------- */
+.bfs-fab{position:fixed;right:18px;bottom:18px;z-index:1;width:44px;height:44px;padding:0;
+  display:grid;place-items:center;border-radius:50%;cursor:grab;
+  border:1px solid rgba(63,224,200,.5);
+  background:radial-gradient(circle at 34% 28%,#1d4b53 0%,#0e2332 58%,#0a1622 100%);
+  color:#E6FFFA;font-family:var(--mono);font-size:12.5px;font-weight:700;letter-spacing:.06em;
+  text-indent:.06em;user-select:none;-webkit-user-select:none;touch-action:none;
+  box-shadow:0 5px 16px rgba(0,0,0,.5),0 0 0 1px rgba(63,224,200,.06) inset,0 0 16px rgba(63,224,200,.16);
+  transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease,opacity .25s ease}
+.bfs-fab:hover{transform:scale(1.06);border-color:rgba(63,224,200,.9);
+  box-shadow:0 8px 20px rgba(0,0,0,.55),0 0 0 1px rgba(63,224,200,.1) inset,0 0 24px rgba(63,224,200,.3)}
+.bfs-fab:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+.bfs-fab.dragging{transition:none;cursor:grabbing;transform:scale(1.1);
+  box-shadow:0 10px 26px rgba(0,0,0,.6),0 0 28px rgba(63,224,200,.38)}
+#bfsRoot.bfs-open .bfs-fab{display:none}
+
+/* ---------------- 面板 ---------------- */
+.bfs-panel{position:fixed;right:18px;bottom:18px;width:376px;height:min(600px,calc(100vh - 40px));
+  display:flex;flex-direction:column;overflow:hidden;border-radius:18px;
+  background:linear-gradient(180deg,rgba(13,24,36,.985) 0%,rgba(8,15,23,.99) 100%);
+  border:1px solid var(--line2);
+  box-shadow:0 24px 70px rgba(0,0,0,.62),0 0 0 1px rgba(63,224,200,.05) inset;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  transform-origin:100% 100%;animation:bfsIn .22s cubic-bezier(.2,.8,.3,1)}
+.bfs-panel[hidden]{display:none}
+.bfs-panel::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(63,224,200,.75) 30%,rgba(126,114,200,.55) 70%,transparent)}
+@keyframes bfsIn{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
+
+/* 头部 */
+.bfs-head{display:flex;align-items:center;gap:10px;padding:12px 12px 11px 14px;
+  border-bottom:1px solid var(--line);position:relative}
+.bfs-ava{position:relative;isolation:isolate;width:36px;height:36px;border-radius:50%;flex:none;
+  display:grid;place-items:center;font-weight:700;font-size:15px;color:var(--cyan);
+  background:radial-gradient(circle at 35% 30%,#1b3a4d,#0c1723);border:1px solid rgba(63,224,200,.5)}
+.bfs-ava::before,.bfs-ava::after{content:"";position:absolute;top:-5px;width:11px;height:13px;z-index:-1;
+  background:#16303f;border:1px solid rgba(63,224,200,.42);border-radius:60% 60% 25% 25%}
+.bfs-ava::before{left:3px;transform:rotate(-22deg)}
+.bfs-ava::after{right:3px;transform:rotate(22deg)}
+.bfs-id{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.bfs-id b{font-size:14.5px;font-weight:600;letter-spacing:.03em;color:var(--fg)}
+.bfs-id small{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--dim)}
+.bfs-dot{width:6px;height:6px;border-radius:50%;background:var(--cyan);box-shadow:0 0 8px var(--cyan);
+  display:inline-block;animation:bfsPulse 2.4s ease-in-out infinite}
+@keyframes bfsPulse{0%,100%{opacity:.55}50%{opacity:1}}
+.bfs-icon{width:30px;height:30px;border-radius:9px;border:1px solid transparent;background:transparent;
+  color:var(--dim);display:grid;place-items:center;cursor:pointer;flex:none;
+  transition:background .15s,color .15s,border-color .15s}
+.bfs-icon:hover{background:rgba(63,224,200,.08);color:var(--cyan);border-color:var(--line)}
+.bfs-icon:disabled{opacity:.35;cursor:default}
+.bfs-icon:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+.bfs-icon svg{display:block}
+.bfs-icon[hidden]{display:none}
+
+/* 浮窗设置（静默透明度 / 自动靠边） */
+.bfs-cfgbox{position:absolute;top:54px;right:12px;width:236px;padding:12px 14px;z-index:3;
+  background:var(--raise);border:1px solid var(--line2);border-radius:12px;
+  box-shadow:0 12px 30px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:11px}
+.bfs-cfgbox[hidden]{display:none}
+.bfs-cfgr{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--dim)}
+.bfs-cfgr span{flex:none}
+.bfs-cfgr input[type=range]{flex:1;min-width:0;accent-color:var(--cyan);cursor:pointer}
+.bfs-cfgr b{flex:none;width:38px;text-align:right;font-weight:600;color:var(--fg);font-size:12px}
+.bfs-cfgt{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);cursor:pointer}
+.bfs-cfgt input{accent-color:var(--cyan);width:15px;height:15px;cursor:pointer}
+
+/* 消息区 */
+.bfs-msgs{flex:1;min-height:0;overflow-y:auto;padding:14px 14px 8px;display:flex;flex-direction:column;
+  gap:10px;scrollbar-width:thin;scrollbar-color:rgba(96,168,186,.35) transparent}
+.bfs-msgs::-webkit-scrollbar{width:6px}
+.bfs-msgs::-webkit-scrollbar-thumb{background:rgba(96,168,186,.3);border-radius:6px}
+.bfs-msg{display:flex;gap:7px;align-items:flex-start;max-width:100%}
+.bfs-msg.user{justify-content:flex-end}
+.bfs-mini{width:24px;height:24px;border-radius:50%;flex:none;margin-top:2px;display:grid;place-items:center;
+  font-size:11px;font-weight:700;color:var(--cyan);background:#0f2231;border:1px solid rgba(63,224,200,.38)}
+.bfs-bubble{max-width:84%;padding:9px 12px;font-size:13.5px;line-height:1.65;word-break:break-word;
+  overflow-wrap:anywhere}
+.bfs-msg.bot .bfs-bubble{background:var(--panel2);border:1px solid var(--line);
+  border-radius:4px 14px 14px 14px;color:var(--fg)}
+.bfs-msg.user .bfs-bubble{background:linear-gradient(135deg,rgba(63,224,200,.17),rgba(63,224,200,.08));
+  border:1px solid rgba(63,224,200,.34);color:#E2FAF6;border-radius:14px 4px 14px 14px}
+.bfs-msg.bot .bfs-bubble.err{border-color:rgba(232,163,61,.45);color:#F3D6A6;background:rgba(232,163,61,.08)}
+.bfs-bubble strong{color:#F2FBFF;font-weight:600}
+.bfs-bubble code{font-family:var(--mono);font-size:12px;padding:1px 5px;border-radius:4px;
+  background:rgba(63,224,200,.08);border:1px solid rgba(63,224,200,.15);color:#B9F3EA}
+.bfs-bubble a{color:var(--cyan);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
+.bfs-bubble.streaming::after{content:"▍";color:var(--cyan);margin-left:1px;animation:bfsBlink 1s steps(2) infinite}
+@keyframes bfsBlink{50%{opacity:0}}
+.bfs-dots{display:inline-flex;gap:4px;align-items:center;height:18px}
+.bfs-dots i{width:5px;height:5px;border-radius:50%;background:var(--steel);display:block;
+  animation:bfsBounce 1.2s ease-in-out infinite}
+.bfs-dots i:nth-child(2){animation-delay:.15s}
+.bfs-dots i:nth-child(3){animation-delay:.3s}
+@keyframes bfsBounce{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-4px);opacity:1}}
+
+/* 快捷问题 */
+.bfs-chips{display:flex;flex-wrap:wrap;gap:6px;padding:2px 14px 8px}
+.bfs-chips[hidden]{display:none}
+.bfs-chip{font-family:var(--sans);font-size:12px;line-height:1.4;padding:5px 11px;border-radius:999px;
+  border:1px solid var(--line2);background:rgba(18,34,49,.55);color:var(--steel);cursor:pointer;
+  transition:color .15s,border-color .15s,background .15s}
+.bfs-chip:hover{color:var(--cyan);border-color:rgba(63,224,200,.6);background:rgba(63,224,200,.08)}
+.bfs-chip:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+
+/* 输入区 */
+.bfs-form{display:flex;align-items:flex-end;gap:8px;padding:10px 12px 6px;border-top:1px solid var(--line)}
+.bfs-form textarea{flex:1;min-height:38px;max-height:120px;resize:none;padding:8px 12px;font-family:var(--sans);
+  font-size:13.5px;line-height:1.5;color:var(--fg);background:var(--panel2);border:1px solid var(--line);
+  border-radius:12px;outline:none;transition:border-color .15s,box-shadow .15s}
+.bfs-form textarea::placeholder{color:var(--faint)}
+.bfs-form textarea:focus{border-color:rgba(63,224,200,.55);box-shadow:0 0 0 3px rgba(63,224,200,.10)}
+.bfs-send{width:38px;height:38px;flex:none;border-radius:12px;border:1px solid rgba(63,224,200,.45);
+  background:rgba(63,224,200,.14);color:var(--cyan);display:grid;place-items:center;cursor:pointer;
+  transition:background .15s,transform .12s}
+.bfs-send:hover{background:rgba(63,224,200,.24)}
+.bfs-send:active{transform:scale(.96)}
+.bfs-send:disabled{opacity:.38;cursor:default}
+.bfs-send:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.bfs-send svg{display:block}
+.bfs-foot{padding:0 12px calc(8px + env(safe-area-inset-bottom,0px));text-align:center;
+  font-size:10.5px;color:var(--faint);letter-spacing:.02em}
+
+/* ---------------- 手机：全屏对话 ---------------- */
+@media (max-width:640px){
+  .bfs-fab{right:14px;bottom:14px;width:42px;height:42px;font-size:12px}
+  /* 面板位置在桌面端由 JS 按圆球位置算；手机上强制全屏，压过行内样式 */
+  .bfs-panel{left:0!important;top:0!important;right:0!important;bottom:0!important;
+    width:100%!important;height:100vh!important;height:100dvh!important;
+    border-radius:0;border-left:0;border-right:0;border-bottom:0;animation:none}
+  .bfs-head{padding-top:calc(12px + env(safe-area-inset-top,0px))}
+  .bfs-bubble{max-width:86%;font-size:14px}
+  .bfs-msg.user .bfs-bubble{max-width:84%}
+  #bfsRoot.bfs-open .bfs-fab{display:none}
+}
+
+/* 低动态偏好 / 打印 */
+@media (prefers-reduced-motion:reduce){
+  .bfs-panel{animation:none}
+  .bfs-dot,.bfs-dots i,.bfs-bubble.streaming::after{animation:none}
+  .bfs-fab,.bfs-send{transition:none}
+}
+@media print{#bfsRoot{display:none!important}}
+
+/* 全屏（含规划页沉浸式全屏 / 伪全屏兜底）时，圆球与面板一定不可见 */
+#bfsRoot.bfs-fs{display:none!important}

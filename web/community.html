@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     广场  community.html
+     ----------------------------------------------------------------------------
+     玩家发帖（文字 + 一张截图）、浏览、点进详情看评论。
+     图片在前端就压到 1600px / JPEG 0.82，再以 base64 提交——
+     避免用户传 8MB 原图把服务器流量和存储吃光。
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache,no-store,must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>广场 · 黑流领航</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<!-- role-boot: 首帧前写好角色，避免导航管理段闪一下（改这里要重跑 tools/gen_nav.py） -->
+<script>
+try{
+  var _s = JSON.parse(localStorage.getItem("heiliu-session") || "null");
+  document.documentElement.setAttribute("data-role", (_s && _s.role) || "guest");
+}catch(e){
+  document.documentElement.setAttribute("data-role", "guest");
+}
+</script>
+<style>
+  .board-head{display:flex;gap:12px;align-items:center;margin:14px 0 0;flex-wrap:wrap}
+  .rule{flex:1;min-width:240px;font-size:12px;color:var(--faint);line-height:1.6;
+    border-left:2px solid var(--line2);padding-left:10px}
+  .rule b{color:var(--dim);font-weight:500;margin-right:6px}
+  .compose{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:14px 0}
+
+  /* 误删后的就地提示：变灰 + 虚线边，一条「恢复」按钮，不另开页面 */
+  .card.is-deleted{opacity:.62;border-style:dashed;background:rgba(10,17,25,.6)}
+  .card.is-deleted .body{color:var(--faint);cursor:default}
+  .badge.dead{color:var(--blood);border-color:rgba(192,69,63,.45);background:rgba(192,69,63,.08)}
+  .mini.ok{color:var(--cyan);border-color:rgba(63,224,200,.45)}
+  .mini.ok:hover{background:rgba(63,224,200,.1)}
+  .compose textarea{width:100%;min-height:78px;resize:vertical;background:var(--panel2);
+    border:1px solid var(--line);border-radius:8px;color:var(--fg);padding:10px 12px;font-size:14px;
+    font-family:var(--sans)}
+  .compose .row{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+  .compose .hint{font-size:12px;color:var(--faint)}
+  .thumb{max-height:120px;border-radius:8px;border:1px solid var(--line);display:none}
+
+  .feed{display:flex;flex-direction:column;gap:12px;margin-top:8px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;
+    transition:border-color .15s}
+  .card:hover{border-color:var(--line2)}
+  /* 同详情页：手机窄屏下不要压成竖排，允许换行、子项不收缩 */
+  .card .head{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--faint);
+    margin-bottom:8px;flex-wrap:wrap;row-gap:4px}
+  .card .head > *{flex:0 0 auto}
+  .card .nick{color:var(--fg);font-weight:500}
+  /* 昵称现在是指向个人主页的链接，别让它变成蓝字下划线 */
+  a.nick{text-decoration:none}
+  a.nick:hover{color:var(--cyan)}
+  .card .body{font-size:14px;line-height:1.7;color:var(--fg);white-space:pre-wrap;word-break:break-word;
+    cursor:pointer}
+  .card img.shot{max-width:100%;max-height:340px;border-radius:8px;margin-top:10px;border:1px solid var(--line);
+    cursor:pointer;display:block}
+  .card .foot{display:flex;gap:14px;margin-top:10px;font-size:12px;color:var(--faint)}
+  .badge{display:inline-block;font-size:10px;padding:1px 6px;border-radius:8px;border:1px solid var(--line)}
+  .badge.hidden{color:var(--amber);border-color:rgba(232,163,61,.45)}
+  .empty{color:var(--faint);text-align:center;padding:40px 0;font-size:13px}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);
+    background:var(--raise);border:1px solid var(--line2);color:var(--fg);border-radius:8px;
+    padding:10px 16px;font-size:13px;opacity:0;transition:.2s;z-index:60;pointer-events:none}
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .toast.err{border-color:rgba(178,58,58,.6);color:#F0B0B0}
+  /* 帖子/评论/私聊里的链接（由 RichText.rich 生成） */
+  a[target="_blank"]{color:var(--cyan);text-decoration:none}
+  a[target="_blank"]:hover{text-decoration:underline}
+  a[target="_blank"]{word-break:break-all}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <a class="brand" href="index.html"><span class="mark">BT</span>黑流领航</a>
+  <span class="path">探索 / 广场</span>
+  <span class="sp"></span>
+  <span class="ver">1.0</span>
+</div>
+
+<div class="app">
+  <aside class="side">
+  <div class="theme-card">
+    <div class="kicker">THEME</div>
+    <b>沉沦者的黑流树海</b>
+    <span>ROGUE 6 · 平面探索</span>
+  </div>
+  <div class="grp">探索</div>
+  <a href="index.html"><span class="i">01</span>档案</a>
+  <a href="nodes.html"><span class="i">02</span>节点<span class="meta">27</span></a>
+  <a href="mechanics.html"><span class="i">03</span>机制</a>
+  <a href="relics.html"><span class="i">04</span>藏品池<span class="meta">301</span></a>
+  <a href="nodetable.html"><span class="i">05</span>节点表</a>
+  <a href="stats.html"><span class="i">06</span>统计</a>
+  <a class="on" href="community.html"><span class="i">07</span>广场</a>
+  <a href="friends.html"><span class="i">08</span>好友</a>
+  <div class="grp">工具</div>
+  <a href="planner.html"><span class="i">09</span>地图规划<span class="meta">64</span></a>
+  <div class="grp" data-admin>管理</div>
+  <a data-admin href="users.html"><span class="i">10</span>用户管理</a>
+  <a data-admin href="moderation.html"><span class="i">11</span>内容管理</a>
+  <div class="grp">更多</div>
+  <a href="sponsor.html"><span class="i">12</span>赞助</a>
+  <a href="about.html"><span class="i">13</span>关于</a>
+  <div class="side-foot">数据：路标档案 / 游戏内口径<br>口径见「机制速查」</div>
+</aside>
+
+  <main class="content">
+    <div class="kicker">广场 · 截图与路线</div>
+    <h1>广场</h1>
+
+    <div class="board-head">
+      <div class="rule">
+        <b>发言须知</b>
+        <span>别发广告、拉群和外链 · 别搞黄赌毒 · 别骂人引战 · 截图记得把昵称打码</span>
+      </div>
+      <button class="btn primary" id="open-compose">发帖</button>
+    </div>
+
+    <div class="compose" id="compose" hidden>
+      <textarea id="content" maxlength="2000" placeholder="这局怎么走的，或者想问啥…"></textarea>
+      <div class="row">
+        <label class="btn" style="cursor:pointer">
+          选一张截图
+          <input id="file" type="file" accept="image/*" hidden>
+        </label>
+        <img id="preview" class="thumb" alt="">
+        <button class="mini" id="clear-img" hidden>移除图片</button>
+        <span class="hint" id="hint">发布前自动压缩图片</span>
+        <span style="flex:1"></span>
+        <button class="btn" id="cancel-compose">取消</button>
+        <button class="btn primary" id="publish">发布</button>
+      </div>
+    </div>
+
+    <div class="feed" id="feed">
+      <div class="empty">加载中…</div>
+    </div>
+
+    <div style="text-align:center;margin:18px 0">
+      <button class="btn" id="more" hidden>加载更多</button>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="js/auth.js?v=20245e6d"></script>
+<script src="js/rich.js?v=36e8fd85"></script>
+<script src="js/community.js?v=325add70"></script>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

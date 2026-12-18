@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     机制速查  mechanics.html
+     ----------------------------------------------------------------------------
+     纯内容页，是「所有工具算法的前提说明书」。五个分区各自回答一个问题：
+       地图与移动   —— 连通方式与成本（四向、1 格 1 点）
+       未知与揭示   —— 为什么有些格子只显示「未知」
+       行动力与追猎 —— 预算耗尽会发生什么
+       三种出口     —— 三种出口的差别（直接决定路线怎么选）
+       值得绕路节点 —— 哪些节点值得多走一步
+     最后一节声明口径来源，避免把经验权重当成官方数值。
+
+     本页不含交互逻辑，只有静态内容；样式全在 app.css。
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache,no-store,must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>机制速查 · 黑流树海</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<!-- role-boot: 首帧前写好角色，避免导航管理段闪一下（改这里要重跑 tools/gen_nav.py） -->
+<script>
+try{
+  var _s = JSON.parse(localStorage.getItem("heiliu-session") || "null");
+  document.documentElement.setAttribute("data-role", (_s && _s.role) || "guest");
+}catch(e){
+  document.documentElement.setAttribute("data-role", "guest");
+}
+</script>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html"><span class="mark">BT</span>黑流领航</a>
+  <span class="path">探索 / 机制速查</span>
+  <span class="sp"></span>
+  <span class="ver">1.0</span>
+</div>
+<div class="app">
+  <!-- 侧栏导航：本页高亮「机制」；管理段对非管理员由 auth.js 删除 -->
+  <aside class="side">
+  <div class="theme-card">
+    <div class="kicker">THEME</div>
+    <b>沉沦者的黑流树海</b>
+    <span>ROGUE 6 · 平面探索</span>
+  </div>
+  <div class="grp">探索</div>
+  <a href="index.html"><span class="i">01</span>档案</a>
+  <a href="nodes.html"><span class="i">02</span>节点<span class="meta">27</span></a>
+  <a class="on" href="mechanics.html"><span class="i">03</span>机制</a>
+  <a href="relics.html"><span class="i">04</span>藏品池<span class="meta">301</span></a>
+  <a href="nodetable.html"><span class="i">05</span>节点表</a>
+  <a href="stats.html"><span class="i">06</span>统计</a>
+  <a href="community.html"><span class="i">07</span>广场</a>
+  <a href="friends.html"><span class="i">08</span>好友</a>
+  <div class="grp">工具</div>
+  <a href="planner.html"><span class="i">09</span>地图规划<span class="meta">64</span></a>
+  <div class="grp" data-admin>管理</div>
+  <a data-admin href="users.html"><span class="i">10</span>用户管理</a>
+  <a data-admin href="moderation.html"><span class="i">11</span>内容管理</a>
+  <div class="grp">更多</div>
+  <a href="sponsor.html"><span class="i">12</span>赞助</a>
+  <a href="about.html"><span class="i">13</span>关于</a>
+  <div class="side-foot">数据：路标档案 / 游戏内口径<br>口径见「机制速查」</div>
+</aside>
+
+  <main class="content">
+    <div class="kicker">ROGUE 6 / MECHANICS</div>
+    <h1>机制速查</h1>
+
+    <!-- ① 地图与移动：三条最基本的规则，工具的一切计算都建立在这三条上
+         四向连通 → 建图只允许上下左右；1 格 1 点 → 行动力即步数；
+         不能越过未完成节点 → 路径必须是连续格点，不能跳格 -->
+    <h2>地图与移动</h2>
+    <div class="grid g3">
+      <div class="card"><div class="kicker">连通</div><p style="margin:6px 0 0">四向连通，只能走上下左右，没有斜向通路。</p></div>
+      <div class="card"><div class="kicker">成本</div><p style="margin:6px 0 0">徒步沿通路走，每经过 1 个格点消耗 1 点行动力。</p></div>
+      <div class="card"><div class="kicker">限制</div><p style="margin:6px 0 0">徒步不能越过「未完成」的节点；加工品可以。</p></div>
+    </div>
+
+    <!-- ② 未知与揭示：解释规划器里为什么会出现「未知的凶戾 / 未知的诡秘」
+         这两种是位图数据里未固定的格子，可按类别推断风险，所以仍参与算分 -->
+    <h2>未知与揭示</h2>
+    <div class="tw">
+      <table>
+        <thead><tr><th>状态</th><th>含义</th><th>怎么变成已知</th></tr></thead>
+        <tbody>
+          <tr><td>未知的凶戾</td><td>固定为战斗节点（含居民据点）</td><td>可直接抵达时被观测</td></tr>
+          <tr><td>未知的诡秘</td><td>固定为事件节点</td><td>可直接抵达时被观测</td></tr>
+          <tr><td>已知节点</td><td>显示类型与名称</td><td>特殊节点出现即揭示（如险路尽头）</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note" style="margin-top:10px">中间隔着未完成节点时，远处的节点看不到——所以「先探哪一格」本身就是一个决策。</p>
+
+    <!-- ③ 行动力与追猎：说明预算上限从哪来，以及耗尽后的惩罚
+         这解释了规划器为什么要严格卡在预算内、为什么超预算的路线直接剪掉 -->
+    <h2>行动力与追猎</h2>
+    <div class="grid g2">
+      <div class="card">
+        <div class="kicker">每层行动力</div>
+        <p style="margin:6px 0 0">每层初始拥有若干行动力，进入新区域会补充；部分节点（羽瞰点、应急助力等）也能补。</p>
+      </div>
+      <div class="card">
+        <div class="kicker">耗尽即追猎</div>
+        <p style="margin:6px 0 0">行动力耗尽仍未离开本层 → 强制触发「追猎」作战。若本层出口是险路恶敌，追猎会替换成该 Boss 的特殊版本。</p>
+      </div>
+    </div>
+
+    <!-- ④ 三种出口：这是路线算法里「出口即终点」的依据
+         险路尽头转希望 / 险路小径带走行动力 / 险路恶敌打 Boss，三者的取舍完全不同 -->
+    <h2>三种出口</h2>
+    <div class="tw">
+      <table>
+        <thead><tr><th>出口</th><th>作用</th><th>对路线的影响</th></tr></thead>
+        <tbody>
+          <tr><td><b>险路尽头</b></td><td>剩余行动力转化为希望；可取留存招募券、获得加工品</td><td>越早到越省，但留行动力换希望对发育更好</td></tr>
+          <tr><td><b>险路小径</b></td><td>携带剩余行动力进入下一层（不转希望）</td><td>适合「行动力还想留着」的路线</td></tr>
+          <tr><td><b>险路恶敌</b></td><td>Boss 战；剩余行动力转化为希望</td><td>硬门槛，通常出现在中后段层</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- ⑤ 值得绕路的节点：八个节点的「为什么值得多走一步」
+         这部分对应节点速查里的五维取值，读的时候可以两边对照 -->
+    <h2>值得绕路的节点</h2>
+    <div class="grid g2">
+      <div class="card"><b>羽瞰点</b><p style="margin:6px 0 0">立即揭示附近一片节点，前往后还能扩大范围并<b>补充行动力</b>。信息收益最高的节点。</p></div>
+      <div class="card"><b>曲折密道</b><p style="margin:6px 0 0">成对出现，进入后可传送到另一个密道位置，<b>传送不消耗行动力</b>——可以当成跳板。</p></div>
+      <div class="card"><b>应急助力</b><p style="margin:6px 0 0">用源石锭应急招募干员，一个节点最多 3 名；应急干员打 1 场后离开。</p></div>
+      <div class="card"><b>诡意行商</b><p style="margin:6px 0 0">买藏品、招募券与零件；通过后永久开放，可多次进入。</p></div>
+      <div class="card"><b>得偿所愿</b><p style="margin:6px 0 0">免费获得一件收藏品，纯收益，但通常要绕一格。</p></div>
+      <div class="card"><b>误入奇境</b><p style="margin:6px 0 0">消耗 1 个加工品进入额外一整层；该区域没有固定出口，行动力耗尽后返回原层。</p></div>
+      <div class="card"><b>居民据点</b><p style="margin:6px 0 0">据点周围生成流窜居民；打赢据点可驱逐该区域全部居民。每次行动居民会沿通路移动 1 格。</p></div>
+      <div class="card"><b>林间空地</b><p style="margin:6px 0 0">完成后的节点会变成空地：还能走，但没有事件。图上最多的一类格。</p></div>
+    </div>
+
+    <!-- ⑥ 口径声明：区分「公开规则」与「我们自己估的权重」，避免误导 -->
+    <h2>口径与来源</h2>
+    <div class="msg on">
+      以上规则来自 PRTS、萌娘百科与 B 站攻略的公开描述，并用于本工具的行动力与出口判定（四向连通、1 格 1 点、出口即终点）。
+      数值型权重（节点五维、模式权重）是<b>经验值</b>，未经真实对局校准，只用于路线比较。
+    </div>
+
+    <footer class="foot">
+      <span>黑流领航 · 非官方二次创作</span>
+      <span>内容以游戏内实际表现为准</span>
+    </footer>
+  </main>
+</div>
+<!-- auth.js 负责登录校验与顶栏用户区；本页没有自己的脚本 -->
+<script src="js/auth.js?v=20245e6d"></script>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

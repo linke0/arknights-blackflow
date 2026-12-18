@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     登录 / 注册  login.html
+     ----------------------------------------------------------------------------
+     这是全站唯一的「无需登录」页面，也是所有页面的兜底入口：
+     auth.js 发现你没登录，就会把你送到这里，并在地址栏带上 ?next=原页面，
+     登录成功后自动跳回你本来想看的那一页。
+     
+     页面结构：
+       左栏  产品说明（能干什么，三行卖点）
+       右栏  表单（登录 / 注册两个标签页共用一个表单，只切换标题与按钮文案）
+     
+     提示：这里不放任何账号密码。演示需要时由站务私下告知 ——
+     页面和脚本都是公网可下载的，写进去等于公开。
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache,no-store,must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>登录 · 黑流树海规划工具</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<link rel="stylesheet" href="css/entry.css?v=38ead1eb">
+<style>
+  /* ① 整体：左右两栏，左宽右窄；小屏堆叠成上下 */
+  .login-wrap{min-height:100vh;display:grid;grid-template-columns:1.1fr .9fr}
+
+  /* ② 左栏：品牌与卖点，右上角一抹青色光晕作为视觉锚点 */
+  .left{padding:48px 56px;display:flex;flex-direction:column;justify-content:center;
+    border-right:1px solid var(--line);background:
+      radial-gradient(circle at 18% 6%,rgba(63,224,200,.05),transparent 58%),radial-gradient(circle at 86% 96%,rgba(126,114,200,.05),transparent 55%)}
+  /* 左栏背景：菱形网格 + 萤火 + 罗德岛点阵（js/leftbg.js，数据取自官方 #world 粒子模型）；
+     画布铺满整栏，文字在上层，小屏由下面的规则隐藏 */
+  .left{position:relative;overflow:hidden}
+  .left > *:not(#leftBg){position:relative;z-index:1}
+  #leftBg{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+    .left h1{font-size:38px;margin:10px 0 12px;letter-spacing:-.01em}
+  .left p{color:var(--dim);font-size:15px;max-width:460px}
+  .feat{margin-top:26px;display:flex;flex-direction:column;gap:10px;max-width:460px}
+  .feat div{display:flex;gap:10px;font-size:13.5px;color:var(--dim)}
+  .feat b{color:var(--cyan);font-family:var(--mono);font-size:11px;min-width:58px;padding-top:3px}
+
+  /* ③ 右栏表单卡：宽度固定 360，居中 */
+  .right{display:flex;align-items:center;justify-content:center;padding:32px 24px}
+  .form{width:100%;max-width:360px;border:1px solid var(--line);border-radius:14px;
+    background:var(--panel);padding:26px 24px}
+  .form h2{margin:0 0 4px;font-size:20px}
+  .form .sub{color:var(--faint);font-size:12.5px;margin:0 0 18px}
+  .form input{width:100%;margin-bottom:10px}
+  /* 密码框自带小眼睛：点它不抢焦点（浏览器原生眼睛点完会失焦，要再点一下输入框才能打字） */
+  .pw{position:relative;margin-bottom:10px}
+  .form .pw input{margin-bottom:0;padding-right:38px}
+  .pw-eye{position:absolute;right:4px;top:0;bottom:0;width:30px;display:flex;align-items:center;
+    justify-content:center;background:none;border:0;padding:0;color:var(--faint);cursor:pointer}
+  .pw-eye:hover{color:var(--fg)}
+  .pw-eye svg{width:17px;height:17px}
+  .pw-eye .slash{display:none}
+  .pw-eye.on{color:var(--cyan)}
+  .pw-eye.on .slash{display:block}
+  input::-ms-reveal,input::-ms-clear{display:none}   /* 去掉浏览器自带的，避免两个眼睛 */
+  input[type=password]::-webkit-credentials-auto-fill-button{display:none}
+  .form .btn{width:100%;margin-top:2px}
+
+  /* ④ 错误提示条：固定最小高度，出现文字时不会把下面的按钮顶动 */
+  .err{color:#E9B4B4;font-size:12.5px;min-height:18px;margin:6px 0 4px}
+
+  /* ⑤ 登录/注册切换标签 */
+  .tabs{display:flex;gap:6px;margin-bottom:14px}
+  .tabs button{flex:1;padding:6px;border-radius:7px;border:1px solid var(--line);
+    background:var(--panel2);color:var(--dim);cursor:pointer;font-size:13px}
+  .tabs button.on{background:var(--cyan);color:#04120E;border-color:var(--cyan);font-weight:600}
+
+  /* ⑥ 小屏：单列，隐藏卖点块（信息密度太高会挤掉表单） */
+  @media (max-width:860px){
+    .login-wrap{grid-template-columns:1fr}
+    .left{padding:32px 22px 10px;border-right:0;border-bottom:1px solid var(--line)}
+    .left h1{font-size:28px}
+    #leftBg{display:none}
+    .feat{display:none}
+  }
+  /* 面板 < 1024px 时右下角放不下足够大的点阵（点距 < 2px 会糊成一团），整块不显示 */
+  @media (max-width:1023px){ #leftBg{display:none} }
+  /* ⑥ 演示账号卡片：虚线框 + 琥珀色警示，一眼看出是临时的 */
+  .demo-hint{margin-top:16px}
+  .dh-box{border:1px dashed var(--line2);border-radius:10px;padding:10px 12px;
+    background:rgba(232,163,61,.05)}
+  .dh-head{display:flex;justify-content:space-between;align-items:center;
+    font-size:11px;color:var(--dim);letter-spacing:.06em;margin-bottom:8px}
+  .dh-warn{color:var(--amber);font-size:10px;letter-spacing:0}
+  .dh-row{display:flex;align-items:center;gap:6px;font-size:13px;padding:3px 0;cursor:pointer}
+  .dh-row:hover code{color:var(--cyan);border-color:var(--line2)}
+  .dh-row code{font-family:var(--mono);color:var(--fg);background:var(--panel2);
+    padding:1px 6px;border-radius:4px;border:1px solid transparent}
+  .dh-tag{font-size:10px;color:var(--steel);border:1px solid var(--line);
+    border-radius:4px;padding:0 4px}
+  .dh-sep{color:var(--faint)}
+  .dh-note{font-size:11px;color:var(--faint);margin:0 0 8px;line-height:1.5}
+  .dh-hint{font-size:10px;color:var(--faint);margin-top:6px}
+</style>
+</head>
+<body>
+<div class="login-wrap">
+  <!-- 左栏：只讲产品能做什么，不提角色权限（角色差异登录后在导航里自然体现） -->
+  <section class="left">
+    <canvas id="leftBg" aria-hidden="true"></canvas>
+    <div class="kicker">INTEGRATED STRATEGIES · ROUTE PLANNER</div>
+    <h1>黑流树海<br><span style="color:var(--cyan)">路线规划工具</span></h1>
+    <div class="feat">
+      <div><b>地图</b>64 张构造，也可以自己画</div>
+      <div><b>路线</b>按行动力算 Top-3，给逐步得分</div>
+      <div><b>权重</b>四种目标模式，结果可解释</div>
+    </div>
+  </section>
+
+  <!-- 右栏：表单。标题/副标题/按钮文案由底部脚本按标签切换 -->
+  <section class="right">
+    <div class="form">
+      <h2 id="formTitle">登录</h2>
+
+      <div class="tabs">
+        <button data-tab="login" class="on">登录</button>
+        <button data-tab="register">注册</button>
+      </div>
+
+      <input id="u" type="text" placeholder="账号" autocomplete="username" maxlength="64">
+      <div class="pw">
+        <input id="p" type="password" placeholder="密码" autocomplete="current-password" maxlength="128">
+        <button type="button" class="pw-eye" data-for="p" aria-label="显示密码" title="显示密码">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/><line class="slash" x1="4" y1="4" x2="20" y2="20"/></svg>
+        </button>
+      </div>
+      <div class="pw" id="p2Wrap" style="display:none">
+        <input id="p2" type="password" placeholder="再输一次密码" autocomplete="new-password" maxlength="128">
+        <button type="button" class="pw-eye" data-for="p2" aria-label="显示密码" title="显示密码">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/><line class="slash" x1="4" y1="4" x2="20" y2="20"/></svg>
+        </button>
+      </div>
+      <div class="err" id="err"></div>
+      <button class="btn primary" id="submit">进入</button>
+
+      <p class="hint" id="loggedIn" hidden
+         style="margin:10px 0 0;font-size:12px;color:var(--faint);text-align:center"></p>
+      <!-- 找回密码：已绑定邮箱 → 发重置链接；未绑定 → 转管理员待办 -->
+      <div id="forgotBox" hidden style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">
+        <p class="hint" style="margin:0 0 10px;font-size:12px;color:var(--dim);line-height:1.7">
+          填上你的账号：<b style="color:var(--fg)">已绑定邮箱</b>的账号会收到一封重置密码邮件（30 分钟内有效）；<br>
+          没绑定邮箱的会转给管理员处理，重置后私信你一个新密码。
+        </p>
+        <input id="fpContact" type="text" placeholder="联系方式（可选，微信号 / 邮箱）" autocomplete="off" maxlength="128">
+        <input id="fpNote" type="text" placeholder="说明（可选，例如：密码忘了 / 登不上）" autocomplete="off" maxlength="255">
+        <button class="btn primary" id="fpSubmit">提交申请</button>
+        <div class="hint" id="fpMsg" style="margin:10px 0 0;font-size:12px;line-height:1.6"></div>
+        <p class="hint" style="margin:12px 0 0;font-size:12px;text-align:center">
+          <a href="javascript:;" id="fpBack" style="color:var(--dim)">← 返回登录</a>
+        </p>
+      </div>
+
+      <p class="hint" id="loginLinks" style="margin:12px 0 0;font-size:12px;color:var(--faint);text-align:center">
+        <a href="javascript:;" id="forgotBtn" style="color:var(--dim)">忘记密码？</a>
+      </p>
+      <p class="hint" id="resetBack" hidden style="margin:12px 0 0;font-size:12px;text-align:center">
+        <a href="login.html?force=1" style="color:var(--dim)">← 返回登录</a>
+      </p>
+      <p class="hint" style="margin:10px 0 0;font-size:11.5px;text-align:center">
+        <a href="javascript:;" id="replayEntry" style="color:var(--faint);text-decoration:underline;text-underline-offset:2px">重播开场动画</a>
+      </p>
+
+      <!-- 手机 App / 非网页环境才显示：那里没有「同源」，必须手填服务器地址。
+           网页版由后端托管时用相对路径就能连上，不需要这块。 -->
+      <details id="apiBox" style="display:none;margin-top:12px;font-size:12px;color:var(--dim)">
+        <summary style="cursor:pointer;color:var(--faint)">服务器地址</summary>
+        <div style="display:flex;gap:6px;margin-top:8px">
+          <input id="apiUrl" type="text" placeholder="http://192.168.0.143:8000"
+                 style="flex:1;font-size:12px;padding:6px 8px">
+          <button id="apiSave" class="btn" style="padding:6px 10px;font-size:12px">保存</button>
+        </div>
+        <div style="margin-top:6px;color:var(--faint);line-height:1.6">
+          不填就走本地演示账号；填了会连这台机器上的后端。</div>
+      </details>
+
+    </div>
+  </section>
+</div>
+
+<script src="js/auth.js?v=20245e6d"></script>
+<script src="js/entry.js?v=5c77a6ee"></script>
+<script src="js/leftbg.js?v=eec4fec5"></script>
+<script>
+/* ----------------------------------------------------------------------------
+ * 登录页脚本，四件事：
+ *   ① 读地址栏 ?next=，登录成功后跳回原本想去的页面
+ *   ② 切换「登录 / 注册」标签：只改标题、副标题、按钮文案，表单复用
+ *   ③ 提交：调 Auth.login / Auth.register，失败就把原因写到 .err
+ *   ④ 如果已经登录过，副标题提示当前账号，方便直接进或换号
+ * 真正的账号校验在 auth.js 里，这里只负责界面与跳转。
+ * ------------------------------------------------------------------------- */
+(function(){
+  let tab = "login";                                     // 当前标签：login | register
+  const $ = (s) => document.querySelector(s);
+  // 桌面 App / 手机端页面不在后端同源下：统一走 Auth.apiUrl（网页同源时就是 /api/...）
+  const apiUrl = (p) => (window.Auth && Auth.apiUrl) ? Auth.apiUrl(p) : ("api" + p);
+  const qs = new URLSearchParams(location.search);
+  const nextRaw = qs.get("next");
+  // 只接受站内页面名（如 planner.html?x=1），防 ?next=https://evil.com 这类开放跳转
+  const next = nextRaw && /^[\w.-]+\.html(?:[?#].*)?$/.test(nextRaw) ? nextRaw : "";
+  const resetToken = qs.get("reset") || "";              // 邮件里的重置密码令牌
+  let resetMode = false, resetValid = true;
+
+  /* 已登录还打开登录页（比如双击「打开作品.url」→ start → login）：
+     直接进目标页，别让人再登一次。带 ?force=1 才停在登录页用于换号；
+     带 ?reset= 时是来重置密码的，不能被直接跳走。 */
+  (function skipIfLoggedIn(){
+    const cur = window.Auth ? Auth.user() : null;
+    if (!cur || qs.get("force") === "1" || resetToken) return;
+    const target = (next && /^[\w.-]+\.html(?:[?#].*)?$/.test(next)) ? next : "index.html";
+    location.replace(target);
+  })();
+
+  /* 只有一个登录表单：管理员和玩家走同一套，登录后看 role 决定去哪。
+     以前有个「管理员登录」切换。但登录校验本来就一样（后端只认账号口令），
+     那个入口唯一的作用是换跳转目标，还用界面文案（indexOf("返回")）做逻辑判断 ——
+     改一句文案就静默失效。现在直接按角色分流：admin → 用户管理，其余 → 首页。 */
+
+  /* ①' 找回密码：同一个表单换一套字段。
+     只动显示，不新建页面 —— 用户不用重新找入口，返回也是原地。 */
+  let forgotMode = false;
+  function setForgotMode(on) {
+    forgotMode = on;
+    document.querySelector(".tabs").style.display = on ? "none" : "";
+    $("#formTitle").textContent = on ? "找回密码" : (tab === "login" ? "登录" : "注册");
+    $("#u").placeholder = on ? "要找回的账号" : (tab === "login" ? "账号" : "昵称（注册后不可改）");
+    $("#u").style.display = "";
+    $("#p").style.display = on ? "none" : "";
+    $("#p2Wrap").style.display = (on || tab !== "register") ? "none" : "";
+    $("#submit").style.display = on ? "none" : "";
+    $("#loginLinks").hidden = on;
+    $("#forgotBox").hidden = !on;
+    if (on) $("#loggedIn").hidden = true;
+    $("#err").textContent = "";
+    $("#fpMsg").textContent = "";
+    if (on) setTimeout(() => $("#u").focus(), 30);
+  }
+  $("#forgotBtn").onclick = () => setForgotMode(true);
+  $("#fpBack").onclick = () => setForgotMode(false);
+
+  $("#fpSubmit").onclick = async () => {
+    const nick = $("#u").value.trim();
+    const btn = $("#fpSubmit");
+    if (!nick) { $("#fpMsg").textContent = "先在上面填一下账号"; return; }
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = "提交中…";
+    $("#fpMsg").textContent = "";
+    try {
+      const res = await fetch(apiUrl("/auth/password-reset-request"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nickname: nick,
+          contact: $("#fpContact").value.trim() || null,
+          note: $("#fpNote").value.trim() || null,
+        }),
+      });
+      if (res.status === 429) {
+        $("#fpMsg").style.color = "var(--amber)";
+        $("#fpMsg").textContent = "提交得太频繁了，过一会儿再试";
+        return;
+      }
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      let data = null;
+      try { data = await res.json(); } catch (e) {}
+      $("#fpMsg").style.color = "var(--cyan)";
+      $("#fpMsg").textContent = (data && data.message)
+        || "已提交。如果该账号绑定了邮箱，重置链接已发送；未绑定邮箱的申请由管理员处理并私信新密码。";
+      $("#fpContact").value = ""; $("#fpNote").value = "";
+    } catch (e) {
+      $("#fpMsg").style.color = "var(--amber)";
+      $("#fpMsg").textContent = "没连上服务器（离线演示版提交不了）。可以直接加微信 BBUDONTNO 找站务。";
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "提交申请";
+    }
+  };
+
+  /* ①'' 重置密码模式（邮件链接 ?reset=...）：复用密码框输入新密码 */
+  function setResetMode() {
+    resetMode = true;
+    document.querySelector(".tabs").style.display = "none";
+    $("#formTitle").textContent = "重置密码";
+    $("#u").style.display = "none";
+    $("#p").style.display = "";
+    $("#p").placeholder = "新密码（至少 8 位，含字母数字）";
+    $("#p2Wrap").style.display = "";
+    resetEye($("#p2"));
+    $("#submit").style.display = "";
+    $("#submit").textContent = "重置密码";
+    $("#loginLinks").hidden = true;
+    $("#resetBack").hidden = false;
+    $("#forgotBox").hidden = true;
+    $("#loggedIn").hidden = true;
+    $("#err").textContent = "";
+    setTimeout(() => $("#p").focus(), 30);
+    // 先问后端令牌是否还有效（过期/用过/不存在都显示同一句）
+    fetch(apiUrl("/auth/password-reset/verify?token=" + encodeURIComponent(resetToken)), { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!d || !d.valid) {
+          resetValid = false;
+          $("#err").textContent = "重置链接无效或已过期，请返回登录页重新「忘记密码」。";
+          $("#submit").disabled = true;
+        } else {
+          $("#formTitle").textContent = "重置密码 · " + (d.nickname || "");
+        }
+      })
+      .catch(() => { $("#err").textContent = "连不上服务器，暂时无法校验重置链接。"; });
+  }
+  if (resetToken) setResetMode();
+
+  // ② 标签切换
+  document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+    tab = b.dataset.tab;
+    document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
+    $("#formTitle").textContent = tab === "login" ? "登录" : "注册";
+    $("#submit").textContent = tab === "login" ? "进入" : "注册并进入";
+    // 登录时它是「账号」，注册时它就是「昵称」——会显示在帖子里、注册后不能改，
+    // 不提前说清楚，用户随手打个 aaa 就只能顶着 aaa 发帖了。
+    $("#u").placeholder = tab === "login" ? "账号" : "昵称（注册后不可改）";
+    // 密码规则直接写在框里，别等提交失败才告诉人
+    $("#p").placeholder = tab === "login" ? "密码" : "密码（至少 8 位，含字母和数字）";
+    $("#p2Wrap").style.display = tab === "register" ? "" : "none";
+    resetEye($("#p2"));
+    $("#p2").value = "";                                 // 切回登录时清掉
+    $("#err").textContent = "";                          // 切标签时清掉上一次的报错
+  });
+
+  // ③ 提交：两个标签走同一个按钮，按当前 tab 决定调哪个方法。
+  //    两个方法现在都是 async（api 模式要等后端），所以整段 await，
+  //    期间禁用按钮，避免连点造成重复注册。
+  $("#submit").onclick = async () => {
+    const u = $("#u").value.trim(), p = $("#p").value;
+    const btn = $("#submit");
+    if (btn.disabled) return;
+    btn.disabled = true;
+    let done = false;                 // 成功后保持禁用，避免 1 秒跳转窗口里被连点第二次（令牌已一次性作废）
+    $("#err").textContent = "";
+    try {
+      if (resetMode) {
+        if (!resetValid) return;
+        const p2 = $("#p2").value;
+        if (p.length < 8) { $("#err").textContent = "密码至少 8 位"; return; }
+        if (!/[A-Za-z]/.test(p) || !/\d/.test(p)) {
+          $("#err").textContent = "密码要同时包含字母和数字"; return;
+        }
+        if (p !== p2) { $("#err").textContent = "两次输入的密码不一致，请重新输入"; return; }
+        btn.textContent = "提交中…";
+        const res = await fetch(apiUrl("/auth/password-reset/confirm"), {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: resetToken, new_password: p }),
+        });
+        let data = null;
+        try { data = await res.json(); } catch (e) {}
+        if (!res.ok) {
+          const msg = data && data.detail ? (data.detail.message || data.detail) : ("HTTP " + res.status);
+          $("#err").textContent = msg || "重置失败，请重新申请";
+          return;
+        }
+        done = true;
+        $("#err").style.color = "var(--cyan)";
+        $("#err").textContent = "密码已重置，正在返回登录页…";
+        setTimeout(() => { location.href = "login.html?force=1"; }, 1000);
+        return;
+      }
+      if (tab === "register") {
+        const p2 = $("#p2").value;
+        // 规则与后端一致：至少 8 位、同时含字母和数字
+        if (p.length < 8) { $("#err").textContent = "密码至少 8 位"; return; }
+        if (!/[A-Za-z]/.test(p) || !/\d/.test(p)) {
+          $("#err").textContent = "密码要同时包含字母和数字"; return;
+        }
+        if (p !== p2) { $("#err").textContent = "两次输入的密码不一致，请重新输入"; return; }
+      }
+      const res = tab === "login" ? await Auth.login(u, p) : await Auth.register(u, p);
+      if (!res.ok){ $("#err").textContent = res.msg; return; }
+
+      // 按角色分流：明确带了 ?next= 就听它的，否则管理员进用户管理、其他人进首页
+      done = true;
+      location.href = next || (res.role === "admin" ? "users.html" : "index.html");
+    } finally {
+      if (!done) btn.disabled = false;
+    }
+  };
+
+  // 密码框小眼睛：mousedown 时阻止默认，焦点留在输入框；切完 type 再把光标放回原位
+  function resetEye(inp) {
+    const btn = document.querySelector('.pw-eye[data-for="' + inp.id + '"]');
+    if (!btn) return;
+    inp.type = "password";
+    btn.classList.remove("on");
+    btn.setAttribute("aria-label", "显示密码"); btn.title = "显示密码";
+  }
+  document.querySelectorAll(".pw-eye").forEach((btn) => {
+    btn.addEventListener("mousedown", (e) => e.preventDefault());   // 关键：别让输入框失焦
+    btn.addEventListener("click", () => {
+      const inp = $("#" + btn.dataset.for);
+      const show = inp.type === "password";
+      const pos = inp.selectionStart == null ? inp.value.length : inp.selectionStart;
+      inp.type = show ? "text" : "password";
+      btn.classList.toggle("on", show);
+      btn.setAttribute("aria-label", show ? "隐藏密码" : "显示密码");
+      btn.title = show ? "隐藏密码" : "显示密码";
+      inp.focus();
+      try { inp.setSelectionRange(pos, pos); } catch (e) {}
+    });
+  });
+
+  // 回车即提交：登录/注册、找回密码、重置密码都顺手（中文输入法选字时的回车不算）
+  const isEnter = (e) => e.key === "Enter" && !e.isComposing && e.keyCode !== 229;
+  $("#p").addEventListener("keydown", (e) => { if (isEnter(e)) $("#submit").click(); });
+  $("#p2").addEventListener("keydown", (e) => { if (isEnter(e)) $("#submit").click(); });
+  $("#u").addEventListener("keydown", (e) => {
+    if (isEnter(e)) (forgotMode ? $("#fpSubmit") : $("#submit")).click();
+  });
+  ["#fpContact", "#fpNote"].forEach((sel) =>
+    $(sel).addEventListener("keydown", (e) => { if (isEnter(e)) $("#fpSubmit").click(); }));
+
+  const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  // ④ 已登录时提示一句，避免「我明明登过了」的困惑。放按钮下面，不当副标题用。
+  const s = Auth.user();
+  if (s){
+    const box = $("#loggedIn");
+    box.hidden = false;
+    box.innerHTML = `已登录 ${esc(s.name)} · ` +
+      `<a href="login.html?force=1" style="color:var(--cyan)">切换账号</a>`;
+  }
+
+  // ⑤ 非网页环境（手机 App）露出「服务器地址」，否则只显示登录框
+  if (!/^https?:$/.test(location.protocol)){
+    $("#apiBox").style.display = "block";
+    try { $("#apiUrl").value = localStorage.getItem("heiliu-api") || ""; } catch (e) {}
+    $("#apiSave").onclick = () => Auth.setApiBase($("#apiUrl").value);
+  }
+})();
+</script>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

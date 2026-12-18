@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     改表实战  migration.html
+     ----------------------------------------------------------------------------
+     管理端文档页（仅 admin）：6 个数据库改表需求，每个都按统一四段结构说明：
+       改哪张表        —— 原表 → 新表名与拆分方式
+       为什么这么改    —— 这张表的业务特性决定了什么
+       为什么不换个改法 —— 被否掉的方案及否掉原因（这一项最有价值）
+       约束与验证      —— 用什么约束兜底、怎么测
+     
+     页面顶部可按改动类型筛选（拆子表 / 加明细 / 独立表 / 主从 / 凭证 / 多对多），
+     卡片点开才展开细节，避免一次铺满屏幕。
+     最后一节是「被自己推翻的一次判断」，记录一次真实的设计反复。
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>改表实战 · 黑流领航</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<!-- role-boot: 首帧前写好角色，避免导航管理段闪一下（改这里要重跑 tools/gen_nav.py） -->
+<script>
+try{
+  var _s = JSON.parse(localStorage.getItem("heiliu-session") || "null");
+  document.documentElement.setAttribute("data-role", (_s && _s.role) || "guest");
+}catch(e){
+  document.documentElement.setAttribute("data-role", "guest");
+}
+</script>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html"><span class="mark">BT</span>黑流领航</a>
+  <span class="path">项目 / 改表实战</span>
+  <span class="sp"></span>
+  <span class="ver">1.0</span>
+</div>
+<div class="app">
+  <aside class="side">
+  <div class="theme-card">
+    <div class="kicker">THEME</div>
+    <b>沉沦者的黑流树海</b>
+    <span>ROGUE 6 · 平面探索</span>
+  </div>
+  <div class="grp">探索</div>
+  <a href="index.html"><span class="i">01</span>档案</a>
+  <a href="nodes.html"><span class="i">02</span>节点<span class="meta">27</span></a>
+  <a href="mechanics.html"><span class="i">03</span>机制</a>
+  <a href="relics.html"><span class="i">04</span>藏品池<span class="meta">301</span></a>
+  <a href="nodetable.html"><span class="i">05</span>节点表</a>
+  <a href="stats.html"><span class="i">06</span>统计</a>
+  <a href="community.html"><span class="i">07</span>广场</a>
+  <a href="friends.html"><span class="i">08</span>好友</a>
+  <div class="grp">工具</div>
+  <a href="planner.html"><span class="i">09</span>地图规划<span class="meta">64</span></a>
+  <div class="grp" data-admin>管理</div>
+  <a data-admin href="users.html"><span class="i">10</span>用户管理</a>
+  <a data-admin href="moderation.html"><span class="i">11</span>内容管理</a>
+  <div class="grp">更多</div>
+  <a href="sponsor.html"><span class="i">12</span>赞助</a>
+  <a href="about.html"><span class="i">13</span>关于</a>
+  <div class="side-foot">数据：路标档案 / 游戏内口径<br>口径见「机制速查」</div>
+</aside>
+
+  <main class="content">
+    <div class="kicker">PROJECT / MIGRATION</div>
+    <h1>六次改表，六个判断</h1>
+    <p class="lead">每个需求都回答三件事：改哪张表、为什么不是另一种改法、怎么验证。点卡片展开细节。</p>
+
+    <!-- ① 筛选条（#filters 由脚本按 CASES 里出现的 kind 去重生成） -->
+    <div class="seg" id="filters" style="margin:14px 0 12px"></div>
+    <!-- ② 卡片容器：每张卡是 <details>，收起时只显示类型/标题/表名，点开才展开四段说明 -->
+    <div class="grid g2" id="cards"></div>
+
+    <!-- ③ 设计复盘：故意保留一次「先想错、后改对」的过程，比只写结论更可信 -->
+    <h2>被自己推翻的一次判断</h2>
+    <div class="grid g2">
+      <div class="card">
+        <div class="kicker">ROUND 1</div>
+        <h3 style="margin-top:6px">给多态列加外键</h3>
+        <p>看到 <code>loadout_item.entity_id</code> 没有外键，第一反应是「补一个就完事」。</p>
+        <p class="msg bad on" style="margin:8px 0 0">这条主张是错的：一个列无法同时指向 operator 与 relic_variant。</p>
+      </div>
+      <div class="card">
+        <div class="kicker">ROUND 2</div>
+        <h3 style="margin-top:6px">改成应用层校验</h3>
+        <p>两条可行路：拆两张明细表各自建外键，或保留多态但写入前强校验。</p>
+        <p class="msg ok on" style="margin:8px 0 0">选后者：成员类型还会扩展（part），逐类拆表会持续膨胀。</p>
+      </div>
+    </div>
+
+    <footer class="foot">
+      <span>黑流领航 · 数据库设计改表实战</span>
+      <span>非官方二次创作 · 版权归上海鹰角网络科技有限公司</span>
+    </footer>
+  </main>
+</div>
+<script>
+/* ----------------------------------------------------------------------------
+ * 6 个改表案例的数据 + 渲染。
+ * 每个 CASES 项字段固定为六项：
+ *   kind    改动类型（同时用作筛选项）
+ *   title   案例名
+ *   change  改了哪张表（原表 → 新表）
+ *   why     为什么这么改（业务特性）
+ *   whyNot  为什么不换个改法（被否方案与原因）
+ *   cons    约束（唯一 / CHECK / 应用层校验）
+ *   verify  验证方式（怎么证明有效）
+ * 渲染时用 <details> 让卡片可折叠，避免六段长文本一次性铺开。
+ * ------------------------------------------------------------------------- */
+const CASES = [
+  {kind:"拆子表", title:"① 藏品变体", change:"relic → relic_variant + snapshot_relic_holding",
+   why:"同一藏品有不同稀有度与效果数值；塞进 relic 只能加 rarity1/effect1… 上限写死。",
+   whyNot:"快照不能只引 relic：决策算的是数值增益（攻击+15%），光知道有某藏品算不出战力。",
+   cons:"UNIQUE(relic_id, rarity)、CHECK(rarity 1–6)、UNIQUE(snapshot_id, variant_id)",
+   verify:"唯一键与 CHECK 实测拦截；查询列出每局持有的变体与数量"},
+  {kind:"加明细", title:"② 重试历史", change:"recognition_job → recognition_attempt",
+   why:"一次识别可能重试多次，每次失败原因与耗时不同；塞进 job 只能留最后一次。",
+   whyNot:"不做成 JSON 字段：要统计「平均重试次数」「超时占比」，必须能按行聚合。",
+   cons:"UNIQUE(job_id, attempt_no)",
+   verify:"重复插入被拒；可按 job 统计次数"},
+  {kind:"独立表", title:"③ 赞助权益", change:"vip → sponsorship（source / revoked_at）",
+   why:"普通用户没有这些字段，塞进 user 会大面积 NULL；赞助与账号生命周期不同。",
+   whyNot:"不在赞助时改 role：撤销时无法区分「买的」与后台「给的」，审计说不清来源。",
+   cons:"UNIQUE(user_id)、CHECK(level ≥ 1)",
+   verify:"8 项：授权 / 撤销 / 幂等 / 非管理员拒绝"},
+  {kind:"主从", title:"④ 编队预设", change:"loadout_preset + loadout_item",
+   why:"预设成员不定长，是组合关系，与 route → route_step 同构。",
+   whyNot:"成员用多态 entity_type+entity_id：可以是干员也可以是藏品变体，两类不同表。",
+   cons:"UNIQUE(preset_id, entity_type, entity_id)、CHECK(quantity ≥ 1)、应用层校验",
+   verify:"非法类型 400、目标不存在 404；重复成员被拒"},
+  {kind:"凭证", title:"⑤ 招募券", change:"recruitment_ticket（+ 活动限领）",
+   why:"券是发给个人、用完作废的资产，不是全局库存；库存模型答不出「这券是谁的」。",
+   whyNot:"仍需条件更新：凭证模型也怕重复提交，WHERE status='unused' 影响 0 行即失败。",
+   cons:"CHECK(状态与快照联动)、partial unique(user_id, campaign_id)",
+   verify:"两线程并发抢同一张券，rowcount 恰好 [0,1]"},
+  {kind:"多对多", title:"⑥ 沙盘分享", change:"snapshot_share（from / to / permission）",
+   why:"创建者 → 多个被分享者是标准多对多，必须拆中间表。",
+   whyNot:"权限用枚举而非布尔：只读与可编辑是两种写路径，布尔表达不了。",
+   cons:"UNIQUE(snapshot_id, to_user_id)、CHECK(from ≠ to)",
+   verify:"只读用户写操作 403 READ_ONLY_SHARE"}
+];
+// 筛选项 = 「全部」+ 案例里出现过的 kind 去重（顺序按首次出现）
+const kinds = ["全部"].concat(Array.from(new Set(CASES.map(c=>c.kind))));
+let cur = "全部";
+
+/* 渲染：重画筛选按钮 → 按类型过滤 → 生成折叠卡片
+   卡片主体是 <details>，summary 里放类型标签、标题、表名（收起时可见），
+   展开区放 why / whyNot / cons / verify 四段。 */
+function render(){
+  document.getElementById("filters").innerHTML = kinds.map(k =>
+    `<button data-k="${k}" class="${k===cur?"on":""}">${k}</button>`).join("");
+  document.querySelectorAll("#filters button").forEach(b => b.onclick = () => { cur = b.dataset.k; render(); });
+
+  const list = CASES.filter(c => cur === "全部" || c.kind === cur);
+
+  document.getElementById("cards").innerHTML = list.map(c => `
+    <details class="card" style="padding:0">
+      <summary style="cursor:pointer;padding:16px;list-style:none">
+        <span class="tag">${c.kind}</span>
+        <h3 style="margin:8px 0 4px">${c.title}</h3>
+        <code style="font-size:12px">${c.change}</code>
+      </summary>
+      <div style="padding:0 16px 16px">
+        <p>${c.why}</p>
+        <p style="color:var(--faint)"><b class="mute">为什么不换个改法：</b>${c.whyNot}</p>
+        <p><b>约束：</b><span class="mute">${c.cons}</span></p>
+        <p><b class="ok">验证：</b><span class="mute">${c.verify}</span></p>
+      </div>
+    </details>`).join("");
+}
+render();
+</script>
+<script src="js/auth.js?v=20245e6d"></script>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

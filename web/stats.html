@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     数据统计  stats.html
+     ----------------------------------------------------------------------------
+     这一页的作用是「把算法摊开给人看」：不录外部统计，而是把工具内部
+     正在用的那份数值可视化出来，防止「黑箱给个分数」。
+     四个区块，全部实时从数据文件算：
+       ① 节点类别分布  —— 27 类节点按 fight/gain/info/shop/rest/exit 归类计数
+       ② 五维均值      —— 所有节点的资源/战力/风险/信息/目标平均值
+       ③ 各层拓扑构成  —— 每层有多少变体、节点数范围、网格尺寸、行动力、出口类型
+       ④ 模式权重对比  —— 四种目标模式的六项权重堆叠条
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache,no-store,must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>数据统计 · 黑流树海</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<!-- role-boot: 首帧前写好角色，避免导航管理段闪一下（改这里要重跑 tools/gen_nav.py） -->
+<script>
+try{
+  var _s = JSON.parse(localStorage.getItem("heiliu-session") || "null");
+  document.documentElement.setAttribute("data-role", (_s && _s.role) || "guest");
+}catch(e){
+  document.documentElement.setAttribute("data-role", "guest");
+}
+</script>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html"><span class="mark">BT</span>黑流领航</a>
+  <span class="path">探索 / 数据统计</span>
+  <span class="sp"></span>
+  <span class="ver">1.0</span>
+</div>
+<div class="app">
+  <!-- 侧栏：本页高亮「统计」 -->
+  <aside class="side">
+  <div class="theme-card">
+    <div class="kicker">THEME</div>
+    <b>沉沦者的黑流树海</b>
+    <span>ROGUE 6 · 平面探索</span>
+  </div>
+  <div class="grp">探索</div>
+  <a href="index.html"><span class="i">01</span>档案</a>
+  <a href="nodes.html"><span class="i">02</span>节点<span class="meta">27</span></a>
+  <a href="mechanics.html"><span class="i">03</span>机制</a>
+  <a href="relics.html"><span class="i">04</span>藏品池<span class="meta">301</span></a>
+  <a href="nodetable.html"><span class="i">05</span>节点表</a>
+  <a class="on" href="stats.html"><span class="i">06</span>统计</a>
+  <a href="community.html"><span class="i">07</span>广场</a>
+  <a href="friends.html"><span class="i">08</span>好友</a>
+  <div class="grp">工具</div>
+  <a href="planner.html"><span class="i">09</span>地图规划<span class="meta">64</span></a>
+  <div class="grp" data-admin>管理</div>
+  <a data-admin href="users.html"><span class="i">10</span>用户管理</a>
+  <a data-admin href="moderation.html"><span class="i">11</span>内容管理</a>
+  <div class="grp">更多</div>
+  <a href="sponsor.html"><span class="i">12</span>赞助</a>
+  <a href="about.html"><span class="i">13</span>关于</a>
+  <div class="side-foot">数据：路标档案 / 游戏内口径<br>口径见「机制速查」</div>
+</aside>
+
+  <main class="content">
+    <div class="kicker">ROGUE 6 / STATISTICS</div>
+    <h1>数据统计</h1>
+
+    <!-- 四个容器都是空的，内容由页面底部脚本填充；每个 #xxxBox 对应脚本里的一段计算 -->
+    <h2>节点类别分布</h2>
+    <div class="card" id="catBox"></div>
+
+    <h2>五维均值</h2>
+    <div class="card" id="dimBox"></div>
+
+    <h2>各层拓扑构成</h2>
+    <div class="tw" id="tplBox"></div>
+
+    <h2>四种模式的权重对比</h2>
+    <div class="card" id="wBox"></div>
+
+    <!-- 数据来源声明：指到具体文件，方便核对（node-data 数值 / map-data 构造） -->
+    <div class="msg" style="margin-top:18px">
+      数据来源：本站节点库与地图库，和规划器是同一份。
+      五维与权重为经验值，未经真实对局校准；表中「行动力」按层估算
+      。
+    </div>
+
+    <footer class="foot">
+      <span>黑流领航 · 非官方二次创作</span>
+      <span>数值仅供路线比较</span>
+    </footer>
+  </main>
+</div>
+<!-- node-data 提供五维与权重，map-data 提供 64 张构造，auth.js 负责登录 -->
+<script src="js/node-data.js?v=bbaa51d4"></script>
+<script src="js/map-data.js?v=cf1394cc"></script>
+<script src="js/auth.js?v=20245e6d"></script>
+<script>
+/* ----------------------------------------------------------------------------
+ * 统计页内联脚本，四段计算各自填一个容器：
+ *   ① 类别分布：数每类有多少个节点 → 横条（以最多的类别为 100%）
+ *   ② 五维均值：所有节点求平均 → 横条（风险用红色，因为它是负向项）
+ *   ③ 拓扑构成：逐层汇总变体数、节点数区间、网格、行动力、出口
+ *   ④ 权重对比：每个模式一条堆叠条，六段宽度即六项权重
+ * 全部现算，不预存结果 —— 改了 node-data.js，这页跟着变。
+ * ------------------------------------------------------------------------- */
+(function(){
+  const { types, value, modes } = window.NODE_DATA;
+  const CAT = window.NODE_CATEGORY || {};
+
+  // 类别 key → 中文名。顺序决定显示顺序
+  const CAT_NAME = { fight:'战斗', gain:'资源/续航', info:'信息', shop:'商店', rest:'其他', exit:'出口' };
+
+  /* ① 类别分布：遍历 27 类节点，按 NODE_CATEGORY 归到六类里计数
+        没有映射的节点算作 rest（其他），保证总数不会丢 */
+  const cat = {};
+  types.forEach(t => {
+    const c = CAT[t.name] || 'rest';
+    cat[c] = (cat[c] || 0) + 1;
+  });
+  const maxCat = Math.max.apply(null, Object.values(cat).concat([1]));   // 100% 基准
+  document.getElementById('catBox').innerHTML = Object.entries(CAT_NAME)
+    .filter(([k]) => cat[k])                                             // 数量为 0 的类别不显示
+    .map(([k, name]) => `
+      <div style="margin-bottom:10px">
+        <div style="display:flex;justify-content:space-between;font-size:12.5px">
+          <span style="color:var(--dim)">${name}</span>
+          <span class="mono" style="color:var(--cyan)">${cat[k]}</span></div>
+        <div class="bar"><i style="width:${Math.round(cat[k]/maxCat*100)}%"></i></div>
+      </div>`).join('');
+
+  /* ② 五维均值：对每个维度求 27 类节点的算术平均
+        用途是让读者心里有个「中位数概念」，知道 0.5 算高还是低 */
+  const dims = window.NODE_DATA.dims;
+  const avg = dims.map((_, i) => types.reduce((s, t) => s + (value[t.name]||[])[i], 0) / types.length);
+  document.getElementById('dimBox').innerHTML = dims.map((d, i) => `
+    <div style="margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;font-size:12.5px">
+        <span style="color:var(--dim)">${d}</span>
+        <span class="mono" style="color:var(--cyan)">${avg[i].toFixed(2)}</span></div>
+      <div class="bar"><i style="width:${Math.round(avg[i]*100)}%;background:${i===2?'var(--blood)':'var(--cyan)'}"></i></div>
+    </div>`).join('');
+
+  /* ③ 各层拓扑构成：数据来自 map-data.js（64 张：I–VI 45 张 + 追忆 10 张 + 树洞 9 张）
+        每层统计四项：变体数、节点数的 min–max、网格尺寸、行动力、出口类型
+        出口类型是英文枚举，这里翻译成中文，无出口的层（树洞）标「无固定出口」 */
+  const D = window.MAP_DATA;
+  const rows = D.floors.map(f => {
+    const ns = f.items.map(i => i.nodes.length);
+    const exits = [...new Set(f.items.map(i => i.terminalType || '无'))].join(' / ');
+    const grid = [...new Set(f.items.map(i => i.cols + '×' + i.rows))].slice(0,2).join('、');
+    return `<tr><td><b>${f.label}</b></td><td class="num">${f.items.length}</td>
+      <td class="num">${Math.min(...ns)}–${Math.max(...ns)}</td>
+      <td>${grid}</td><td class="num">${f.items[0].action}</td>
+      <td>${exits === 'danger-end' ? '险路尽头' : exits === 'danger-enemy' ? '险路恶敌' : exits === '无' ? '无固定出口' : exits}</td></tr>`;
+  }).join('');
+  document.getElementById('tplBox').innerHTML = `
+    <table><thead><tr><th>层</th><th class="num">变体数</th><th class="num">节点数</th>
+    <th>网格</th><th class="num">行动力</th><th>出口</th></tr></thead><tbody>${rows}</tbody></table>`;
+
+  /* ④ 模式权重对比：每个模式一行堆叠条
+        六段宽度 = 权重 × 100%，颜色固定绑定六个维度，方便横向比较
+        （比如能直接看出「速通」的成本段明显比别的模式长） */
+  const W = ['资源','战力','风险','信息','目标','成本'];
+  const colors = ['#3fe0c8','#6fa8b8','#b23a3a','#9bc46a','#e8a33d','#7e95a4'];
+  document.getElementById('wBox').innerHTML = Object.entries(modes).map(([k,m]) => `
+    <div style="margin-bottom:14px">
+      <div style="font-size:12.5px;color:var(--dim);margin-bottom:4px">${m.name}
+        <span class="mono faint">（${k}）</span></div>
+      <div style="display:flex;height:10px;border-radius:4px;overflow:hidden">
+        ${m.w.map((v,i)=>`<i style="width:${v*100}%;background:${colors[i]};display:block"></i>`).join('')}
+      </div>
+      <div class="mono faint" style="font-size:10.5px;margin-top:4px">
+        ${W.map((n,i)=>`${n} ${m.w[i].toFixed(2)}`).join(' · ')}
+      </div>
+    </div>`).join('');
+})();
+</script>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     内容管理  moderation.html（仅 admin）
+     ----------------------------------------------------------------------------
+     先发后审的配套：帖子默认就可见，这里做**事后处置**。
+       通过  = 恢复 published（误隐藏时用）
+       隐藏  = hidden，作者本人仍能看到（附原因）
+       驳回  = rejected，作者能看到驳回理由
+       删除  = 硬删，评论一起删
+     另外提供「禁言」入口：按昵称搜人，设置天数。
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache,no-store,must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>内容管理 · 黑流领航</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<!-- role-boot: 首帧前写好角色，避免导航管理段闪一下（改这里要重跑 tools/gen_nav.py） -->
+<script>
+try{
+  var _s = JSON.parse(localStorage.getItem("heiliu-session") || "null");
+  document.documentElement.setAttribute("data-role", (_s && _s.role) || "guest");
+}catch(e){
+  document.documentElement.setAttribute("data-role", "guest");
+}
+</script>
+<style>
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:14px 0 16px}
+  @media(max-width:900px){.stats{grid-template-columns:repeat(2,1fr)}}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:10px 12px}
+  .stat b{display:block;font-size:19px;font-family:var(--mono);color:var(--fg)}
+  .stat span{font-size:11px;color:var(--faint)}
+  /* 一行式 KPI：比 8 张卡省一半纵向空间 */
+  .kpi{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline;
+    margin:10px 0 4px;font-size:11.5px;color:var(--faint)}
+  .kpi b{font-family:var(--mono);font-size:13px;color:var(--dim);font-weight:600;margin-left:4px}
+  .kpi .hl,.kpi .hl b{color:var(--amber)}
+  /* 需要处理的事用琥珀底色顶出来，避免管理员翻列表才发现 */
+  .stat.alert{background:rgba(232,163,61,.07);border-color:rgba(232,163,61,.36)}
+  .stat.alert b{color:var(--amber)}
+
+  /* 申诉区：琥珀描边，和普通表格区分开 */
+  .appeal{border:1px solid rgba(232,163,61,.32);background:rgba(232,163,61,.045);
+    border-radius:10px;padding:12px 14px;margin-bottom:16px}
+  .appeal .hd{display:flex;align-items:center;gap:8px;margin-bottom:4px;
+    font-size:12.5px;color:var(--amber)}
+  /* 举报区：血色描边，和申诉的琥珀色区分开 */
+  .reports{border:1px solid rgba(192,69,63,.3);background:rgba(192,69,63,.05);
+    border-radius:10px;padding:12px 14px;margin-bottom:16px}
+  .reports .hd{display:flex;align-items:center;gap:8px;margin-bottom:4px;
+    font-size:12.5px;color:#E8A0A0}
+  .reports .ap{border-top-color:rgba(192,69,63,.18)}
+  .reports .why{border-left-color:rgba(192,69,63,.5);white-space:pre-line}
+
+  .ap{display:flex;gap:12px;padding:10px 0;border-top:1px solid rgba(232,163,61,.16)}
+  .ap .body{flex:1;min-width:0}
+  .ap .txt{font-size:13px;color:var(--fg);line-height:1.55;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .ap .why{font-size:12px;color:var(--dim);margin-top:5px;padding-left:8px;
+    border-left:2px solid rgba(232,163,61,.45)}
+  .ap .acts{display:flex;flex-direction:column;gap:6px;justify-content:center}
+  .thumb{width:38px;height:38px;border-radius:6px;object-fit:cover;border:1px solid var(--line);
+    flex:0 0 auto}
+  .cellflex{display:flex;gap:9px;align-items:flex-start}
+  .txt2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+    max-width:420px;line-height:1.55;color:var(--dim)}
+  .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .tools input[type=search]{flex:1;min-width:170px;background:var(--panel2);border:1px solid var(--line);
+    color:var(--fg);border-radius:8px;padding:8px 11px;font-size:13px}
+  .tools select{background:var(--panel2);border:1px solid var(--line);color:var(--fg);
+    border-radius:8px;padding:8px 10px;font-size:13px}
+  .row-act{display:flex;gap:5px;flex-wrap:wrap}
+  .mini{font-size:12px;padding:4px 9px;border-radius:6px;border:1px solid var(--line);
+    background:var(--panel2);color:var(--dim);cursor:pointer}
+  .mini:hover{color:var(--fg);border-color:var(--line2)}
+  .mini.danger{color:var(--blood);border-color:rgba(178,58,58,.4)}
+  .mini.ok{color:var(--cyan);border-color:rgba(63,224,200,.45)}
+  .mini.ok:hover{background:rgba(63,224,200,.1)}
+  td.mono{font-family:var(--mono);color:var(--dim);font-size:12px}
+  .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid var(--line)}
+  .tag.pub{color:var(--moss);border-color:rgba(88,144,164,.6);background:rgba(88,144,164,.12)}
+  .tag.hid{color:var(--amber);border-color:rgba(232,163,61,.45);background:rgba(232,163,61,.08)}
+  .tag.rej{color:var(--blood);border-color:rgba(178,58,58,.45);background:rgba(178,58,58,.08)}
+  .excerpt{max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim)}
+  .empty{color:var(--faint);text-align:center;padding:26px 0;font-size:13px}
+  .mutebox{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:18px;
+    background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:12px 14px;font-size:13px;color:var(--dim)}
+  .mutebox input{background:var(--panel2);border:1px solid var(--line);color:var(--fg);
+    border-radius:8px;padding:7px 10px;font-size:13px;width:120px}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);
+    background:var(--raise);border:1px solid var(--line2);color:var(--fg);border-radius:8px;
+    padding:10px 16px;font-size:13px;opacity:0;transition:.2s;z-index:60;pointer-events:none}
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .toast.err{border-color:rgba(178,58,58,.6);color:#F0B0B0}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <a class="brand" href="index.html"><span class="mark">BT</span>黑流领航</a>
+  <span class="path">内容管理</span>
+  <span class="sp"></span>
+  <span class="admin-badge">管理端</span><span class="ver">1.0</span>
+</div>
+
+<div class="app">
+  <aside class="side">
+  <div class="theme-card">
+    <div class="kicker">THEME</div>
+    <b>沉沦者的黑流树海</b>
+    <span>ROGUE 6 · 平面探索</span>
+  </div>
+  <div class="grp">探索</div>
+  <a href="index.html"><span class="i">01</span>档案</a>
+  <a href="nodes.html"><span class="i">02</span>节点<span class="meta">27</span></a>
+  <a href="mechanics.html"><span class="i">03</span>机制</a>
+  <a href="relics.html"><span class="i">04</span>藏品池<span class="meta">301</span></a>
+  <a href="nodetable.html"><span class="i">05</span>节点表</a>
+  <a href="stats.html"><span class="i">06</span>统计</a>
+  <a href="community.html"><span class="i">07</span>广场</a>
+  <a href="friends.html"><span class="i">08</span>好友</a>
+  <div class="grp">工具</div>
+  <a href="planner.html"><span class="i">09</span>地图规划<span class="meta">64</span></a>
+  <div class="grp" data-admin>管理</div>
+  <a data-admin href="users.html"><span class="i">10</span>用户管理</a>
+  <a data-admin class="on" href="moderation.html"><span class="i">11</span>内容管理</a>
+  <div class="grp">更多</div>
+  <a href="sponsor.html"><span class="i">12</span>赞助</a>
+  <a href="about.html"><span class="i">13</span>关于</a>
+  <div class="side-foot">数据：路标档案 / 游戏内口径<br>口径见「机制速查」</div>
+</aside>
+
+  <main class="content">
+    <h1>内容管理</h1>
+
+    <!-- 数据压成一行：管理员上来是干活的，不是看仪表盘的。
+         数字全留着（筛选下拉照旧可用），只是不再各占一张卡。 -->
+    <div class="kpi">
+      <span>在架<b id="s-posts">–</b></span>
+      <span>发布<b id="s-pub">–</b></span>
+      <span>隐藏<b id="s-hid">–</b></span>
+      <span>驳回<b id="s-rej">–</b></span>
+      <span>评论<b id="s-cmt">–</b></span>
+      <span>禁言<b id="s-mute">–</b></span>
+      <span>已删除<b id="s-del">–</b></span>
+      <span class="hl">待申诉<b id="s-appeal">–</b></span>
+    </div>
+
+    <div class="reports" id="report-box" hidden>
+      <div class="hd">被举报的帖子 <span id="rp-total"></span></div>
+      <div id="rp-list"></div>
+    </div>
+
+    <div class="appeal" id="appeal-box" hidden>
+      <div class="hd">有人申请恢复被删的帖子 <span id="ap-total"></span></div>
+      <div id="ap-list"></div>
+    </div>
+
+    <div class="tools">
+      <input id="q" type="search" placeholder="搜内容或昵称…">
+      <select id="f-status">
+        <option value="">全部状态</option>
+        <option value="published">已发布</option>
+        <option value="hidden">已隐藏</option>
+        <option value="rejected">已驳回</option>
+        <option value="deleted">已删除</option>
+      </select>
+      <button class="btn" id="reload">刷新</button>
+      <button class="btn" id="purge-trashed" title="物理删除 30 天前删除的帖子和评论">清理已删除</button>
+      <a class="btn" href="users.html">用户管理</a>
+    </div>
+
+    <div class="tw">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:52px">ID</th>
+            <th>内容</th>
+            <th style="width:110px">作者</th>
+            <th style="width:130px">时间</th>
+            <th style="width:80px">状态</th>
+            <th style="width:56px">评论</th>
+            <th style="width:290px">操作</th>
+          </tr>
+        </thead>
+        <tbody id="rows"><tr><td colspan="7" class="empty">加载中…</td></tr></tbody>
+      </table>
+    </div>
+
+    <div class="mutebox">
+      <b style="color:var(--fg)">禁言用户：</b>
+      <input id="mute-nick" placeholder="昵称">
+      <input id="mute-days" type="number" min="1" max="3650" value="1" style="width:80px">
+      <span>天</span>
+      <button class="mini" id="do-mute">禁言</button>
+      <button class="mini" id="do-unmute">解除</button>
+      <span style="color:var(--faint);font-size:12px">禁言只影响发帖/评论/私聊，浏览不受限</span>
+    </div>
+  </main>
+</div>
+
+<!-- 评论管理弹窗：查看某条帖子的全部评论（含已删除），单条删除/恢复 -->
+<div id="cmodal" hidden style="position:fixed;inset:0;z-index:220;background:rgba(2,6,8,.72);
+     display:flex;align-items:center;justify-content:center;padding:18px">
+  <div style="background:var(--panel);border:1px solid var(--line2);border-radius:12px;
+       width:min(780px,96vw);max-height:82vh;overflow:auto;padding:14px 16px 16px">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+      <b id="cmodal-title" style="color:var(--fg);font-size:14px">评论</b>
+      <span class="hint" id="cmodal-sub" style="font-size:12px"></span>
+      <span style="flex:1"></span>
+      <button class="mini" id="cmodal-close">关闭</button>
+    </div>
+    <div id="cmodal-list"><div class="empty">加载中…</div></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="js/auth.js?v=20245e6d"></script>
+<script src="js/moderation.js?v=b62fe120"></script>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

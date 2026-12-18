@@ -1,0 +1,32 @@
+# 黑流领航 · 单容器编排
+#
+# 用法：
+#   cp .env.example .env      # 填密钥和你的端口
+#   docker compose up -d --build
+#   docker compose exec web python init_db.py --admin admin 你的密码
+#
+# 只有 web 一个服务，因为它自带静态站 + API + SQLite，
+# 不需要 nginx / mysql 那一套 —— 学校给的「一个端口承载完整应用」正好够。
+
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: blackstream:7.3
+    # 容器名带上自己的学号，避免和同学撞名（同名容器全服务器唯一）
+    container_name: blackstream-${STUDENT_ID:-local}
+    restart: unless-stopped
+    ports:
+      # 左边是学校分配给你的端口，右边是容器内固定 8000，别写反
+      - "${APP_PORT:-9001}:8000"
+    environment:
+      BLACKFLOW_ENV: production
+      # 必须显式给，production 下不给会直接启动失败（这是故意的）
+      BLACKFLOW_SECRET_KEY: ${BLACKFLOW_SECRET_KEY:?请在 .env 里设置 BLACKFLOW_SECRET_KEY}
+      # 浏览器访问用的地址，末尾不要带斜杠
+      BLACKFLOW_CORS_ORIGINS: ${PUBLIC_URL:-http://175.24.207.162:9001}
+      BLACKFLOW_PRO_CODES: ${BLACKFLOW_PRO_CODES:-HEILIU-PRO,ROGUE6-PRO}
+    volumes:
+      # 数据库、密钥、上传原图都落在这里；删容器不删数据
+      - ./data:/data

@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     用户管理  users.html
+     ----------------------------------------------------------------------------
+     管理端页面（仅 admin）。四件事：
+       看  —— 总人数 / 各角色分布 / 最后登录时间，支持搜索与筛选
+       改  —— 角色（普通玩家 / VIP / 管理员）、启用禁用
+       管  —— 重置密码、强制下线、删除（有数据则拒绝）
+       留痕 —— 每次写操作落 admin_audit_log，页面底部直接可查
+
+     数据全部来自后端 /api/admin/users*，前端不编造任何统计口径。
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache,no-store,must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>用户管理 · 黑流领航</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<!-- role-boot: 首帧前写好角色，避免导航管理段闪一下（改这里要重跑 tools/gen_nav.py） -->
+<script>
+try{
+  var _s = JSON.parse(localStorage.getItem("heiliu-session") || "null");
+  document.documentElement.setAttribute("data-role", (_s && _s.role) || "guest");
+}catch(e){
+  document.documentElement.setAttribute("data-role", "guest");
+}
+</script>
+<style>
+  /* 四张统计卡 */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0 18px}
+  @media(max-width:720px){.stats{grid-template-columns:repeat(2,1fr)}}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .stat b{display:block;font-size:22px;line-height:1.2;color:var(--fg);font-family:var(--mono)}
+  /* 一行式 KPI：管理员上来是干活的，不需要 4 张大数字卡 */
+  .kpi{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline;
+    margin:10px 0 6px;font-size:11.5px;color:var(--faint)}
+  .kpi b{font-family:var(--mono);font-size:13px;color:var(--dim);font-weight:600;margin-left:4px}
+  .kpi .hl,.kpi .hl b{color:var(--amber)}
+  .fold{margin-top:26px;border-top:1px solid var(--line);padding-top:14px}
+  .fold summary{cursor:pointer;font-size:13px;color:var(--dim);list-style:none;
+    display:flex;gap:10px;align-items:baseline}
+  .fold summary::-webkit-details-marker{display:none}
+  .fold summary:before{content:"▸";color:var(--faint);font-size:11px}
+  .fold[open] summary:before{content:"▾"}
+  .fold summary .hint{font-size:11.5px;color:var(--faint)}
+  .stat span{font-size:11px;color:var(--faint);letter-spacing:.08em}
+  .stat.warn b{color:var(--amber)}
+
+  /* 工具条 */
+  .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .tools input[type=search]{flex:1;min-width:180px;background:var(--panel2);border:1px solid var(--line);
+    color:var(--fg);border-radius:8px;padding:8px 11px;font-size:13px}
+  .tools select{background:var(--panel2);border:1px solid var(--line);color:var(--fg);
+    border-radius:8px;padding:8px 10px;font-size:13px}
+
+  /* 表格 */
+  .tw{margin-top:6px;overflow-x:auto}
+  /* 行内按钮空间不够时会被压窄、文字竖排（「重置口/令」），一律禁止收缩 */
+  .row-act button{white-space:nowrap;flex:0 0 auto}
+  table td,table th{padding:9px 10px}
+  td.mono{font-family:var(--mono);color:var(--dim);font-size:12px}
+  td .nick{color:var(--fg);font-weight:500;cursor:pointer;border-bottom:1px dashed var(--line2);
+    display:inline-block;max-width:170px;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap;vertical-align:bottom}
+  td .nick:hover{color:var(--cyan)}
+  .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid var(--line)}
+  .tag.admin{color:var(--blood);border-color:rgba(178,58,58,.5);background:rgba(178,58,58,.08)}
+  .tag.pro{color:var(--steel);border-color:rgba(111,168,184,.5);background:rgba(111,168,184,.08)}
+  .tag.player{color:var(--dim)}
+  .tag.off{color:var(--faint);border-color:var(--line);background:rgba(255,255,255,.02)}
+  .tag.super{color:var(--amber);border-color:rgba(232,163,61,.5);background:rgba(232,163,61,.1)}
+  .tag.sp{color:var(--amber);border-color:rgba(232,163,61,.55);background:rgba(232,163,61,.12)}
+  /* 赞赏列里的按钮：未赞赏是普通描边，已赞赏是琥珀实心，一眼区分 */
+  .mini.sp{color:var(--amber);border-color:rgba(232,163,61,.55);background:rgba(232,163,61,.12)}
+  td.sp-cell{white-space:nowrap}
+  .tag.on{color:var(--moss);border-color:rgba(88,144,164,.6);background:rgba(88,144,164,.12)}
+  .row-act{display:flex;gap:6px;flex-wrap:nowrap}
+  .batchbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px;
+    padding:9px 12px;border:1px dashed var(--line2);border-radius:9px;
+    background:rgba(63,224,200,.05);font-size:12.5px;color:var(--dim)}
+  .batchbar select{background:var(--panel2);border:1px solid var(--line);color:var(--fg);
+    border-radius:6px;padding:5px 8px;font-size:12px}
+  .batchbar #batch-count{color:var(--cyan)}
+  td input[type=checkbox],th input[type=checkbox]{cursor:pointer;accent-color:var(--moss)}
+  .mini{font-size:12px;padding:4px 9px;border-radius:6px;border:1px solid var(--line);
+    background:var(--panel2);color:var(--dim);cursor:pointer}
+  .mini:hover{color:var(--fg);border-color:var(--line2)}
+  .mini.danger{color:var(--blood);border-color:rgba(178,58,58,.4)}
+  .mini.danger:hover{background:rgba(178,58,58,.12)}
+  td select{background:var(--panel2);border:1px solid var(--line);color:var(--fg);
+    border-radius:6px;padding:4px 6px;font-size:12px}
+
+  /* 分页 */
+  .pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px;
+    font-size:12px;color:var(--faint)}
+
+  /* 弹层 */
+  .mask{position:fixed;inset:0;background:rgba(4,8,7,.72);display:none;align-items:center;
+    justify-content:center;z-index:50;padding:20px}
+  .mask.on{display:flex}
+  .modal{background:var(--panel);border:1px solid var(--line2);border-radius:12px;
+    width:100%;max-width:420px;padding:20px 22px}
+  .modal h3{margin:0 0 4px;font-size:16px}
+  .modal p.hint{margin:0 0 14px;font-size:12px;color:var(--faint)}
+  .modal label{display:block;font-size:12px;color:var(--dim);margin:10px 0 4px}
+  .modal input,.modal select{width:100%;background:var(--panel2);border:1px solid var(--line);
+    color:var(--fg);border-radius:8px;padding:9px 11px;font-size:13px}
+  .modal .foot{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+  .pwd-box{font-family:var(--mono);font-size:18px;letter-spacing:.06em;color:var(--cyan);
+    background:var(--panel2);border:1px dashed var(--line2);border-radius:8px;
+    padding:12px;text-align:center;margin:10px 0}
+
+  /* 密码重置待办：琥珀色 = 有事情等你做 */
+  #pwPanel{margin:14px 0 0;border:1px solid rgba(232,163,61,.42);border-radius:10px;
+    background:rgba(232,163,61,.07);padding:12px 14px}
+  .pw-hd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;
+    font-size:13px;color:var(--amber)}
+  .pw-tip{margin-left:auto;font-size:12px;color:var(--faint)}
+  .pw-row{display:grid;grid-template-columns:1fr auto;gap:5px 12px;align-items:center;
+    margin-top:10px;padding-top:10px;border-top:1px solid rgba(232,163,61,.18)}
+  .pw-row:first-child{margin-top:8px;padding-top:0;border-top:0}
+  .pw-main{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+  .pw-time{font-family:var(--mono);font-size:11.5px;color:var(--faint)}
+  .pw-note{grid-column:1;font-size:12px;color:var(--dim);line-height:1.6}
+  .pw-act{grid-column:2;grid-row:1 / span 2;display:flex;gap:6px;flex-wrap:nowrap}
+
+  /* 视图切换：账号列表 / 长期未登录清理，一个页面两件事 */
+  .tabs{display:flex;gap:6px;margin:16px 0 4px}
+  .tabs button{background:var(--panel2);border:1px solid var(--line);color:var(--dim);
+    border-radius:999px;padding:6px 14px;font-size:13px;cursor:pointer;font-family:var(--sans)}
+  .tabs button.on{background:var(--cyan);border-color:var(--cyan);color:#04140F;font-weight:600}
+  .sum{display:flex;gap:22px;margin:8px 0 2px;font-size:13px;color:var(--dim)}
+  .sum b{color:var(--fg);font-family:var(--mono);font-size:15px}
+  .sum .danger{color:var(--blood)}
+  .warnbox{border-left:3px solid var(--blood);background:rgba(178,58,58,.07);
+    border-radius:0 8px 8px 0;padding:10px 14px;font-size:12.5px;color:#E0B4B4;margin:14px 0}
+  .tag.skip{color:var(--amber);border-color:rgba(232,163,61,.45);background:rgba(232,163,61,.08)}
+
+  /* 提示条 */
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);
+    background:var(--raise);border:1px solid var(--line2);color:var(--fg);border-radius:8px;
+    padding:10px 16px;font-size:13px;opacity:0;transition:.2s;z-index:60;pointer-events:none}
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .toast.err{border-color:rgba(178,58,58,.6);color:#F0B0B0}
+  .empty{color:var(--faint);text-align:center;padding:26px 0;font-size:13px}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <a class="brand" href="index.html"><span class="mark">BT</span>黑流领航</a>
+  <span class="path">用户管理</span>
+  <span class="sp"></span>
+  <span class="admin-badge">管理端</span><span class="ver">1.0</span>
+</div>
+
+<div class="app">
+  <aside class="side">
+  <div class="theme-card">
+    <div class="kicker">THEME</div>
+    <b>沉沦者的黑流树海</b>
+    <span>ROGUE 6 · 平面探索</span>
+  </div>
+  <div class="grp">探索</div>
+  <a href="index.html"><span class="i">01</span>档案</a>
+  <a href="nodes.html"><span class="i">02</span>节点<span class="meta">27</span></a>
+  <a href="mechanics.html"><span class="i">03</span>机制</a>
+  <a href="relics.html"><span class="i">04</span>藏品池<span class="meta">301</span></a>
+  <a href="nodetable.html"><span class="i">05</span>节点表</a>
+  <a href="stats.html"><span class="i">06</span>统计</a>
+  <a href="community.html"><span class="i">07</span>广场</a>
+  <a href="friends.html"><span class="i">08</span>好友</a>
+  <div class="grp">工具</div>
+  <a href="planner.html"><span class="i">09</span>地图规划<span class="meta">64</span></a>
+  <div class="grp" data-admin>管理</div>
+  <a data-admin class="on" href="users.html"><span class="i">10</span>用户管理</a>
+  <a data-admin href="moderation.html"><span class="i">11</span>内容管理</a>
+  <div class="grp">更多</div>
+  <a href="sponsor.html"><span class="i">12</span>赞助</a>
+  <a href="about.html"><span class="i">13</span>关于</a>
+  <div class="side-foot">数据：路标档案 / 游戏内口径<br>口径见「机制速查」</div>
+</aside>
+
+  <main class="content">
+    <h1>用户管理</h1>
+
+    <!-- 密码重置待办：登录页「忘记密码」提交的申请，处理完自动从列表消失 -->
+    <section id="pwPanel" hidden>
+      <div class="pw-hd">
+        <b>有 <span id="pwCount">0</span> 个账号申请重置密码</b>
+        <span class="pw-tip">点「重置密码」生成临时密码，私信给对方即可</span>
+      </div>
+      <div id="pwList"></div>
+    </section>
+
+    <div class="tabs" id="tabs">
+      <button data-tab="list" class="on">账号列表</button>
+      <button data-tab="clean">长期未登录</button>
+    </div>
+
+    <div id="view-list">
+    <!-- 数字压成一行，省下的纵向空间留给表格 -->
+    <div class="kpi" id="stats">
+      <span>注册<b id="s-total">–</b></span>
+      <span>管理员<b id="s-admin">–</b></span>
+      <span>VIP<b id="s-pro">–</b></span>
+      <span class="hl">已禁用<b id="s-off">–</b></span>
+    </div>
+
+    <div class="tools">
+      <input id="q" type="search" placeholder="搜索昵称…">
+      <select id="f-role">
+        <option value="">全部角色</option>
+        <option value="player">普通玩家</option>
+        <option value="pro">VIP</option>
+        <option value="admin">管理员</option>
+      </select>
+      <select id="f-active">
+        <option value="">全部状态</option>
+        <option value="1">启用</option>
+        <option value="0">已禁用</option>
+      </select>
+      <select id="f-reg">
+        <option value="">全部注册时间</option>
+        <option value="7">最近 7 天注册</option>
+        <option value="30">最近 30 天注册</option>
+        <option value="90">最近 90 天注册</option>
+        <option value="old">注册超过 90 天</option>
+      </select>
+      <button class="btn" id="btn-new">新建用户</button>
+      <button class="btn" id="btn-csv">导出 CSV</button>
+      <button class="btn" id="btn-code">生成赞助码</button>
+      <button class="btn" id="btn-goto-clean">清理不活跃</button>
+      <button class="btn" id="btn-reload">刷新</button>
+    </div>
+
+    <!-- 批量操作条：选中任意行才出现，避免误以为「不选也能删」 -->
+    <div class="batchbar" id="batchbar" hidden>
+      <span id="batch-count">已选 0 人</span>
+      <select id="batch-role">
+        <option value="">批量改角色…</option>
+        <option value="player">普通玩家</option>
+        <option value="pro">VIP</option>
+        <option value="admin">管理员</option>
+      </select>
+      <button class="mini" data-batch="active" data-v="1">批量启用</button>
+      <button class="mini" data-batch="active" data-v="0">批量禁用</button>
+      <button class="mini danger" data-batch="delete">批量删除</button>
+      <button class="mini" id="batch-clear">取消选择</button>
+    </div>
+
+    <div class="tw">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:34px"><input type="checkbox" id="check-all" title="全选本页"></th>
+            <th style="width:56px">ID</th>
+            <th>昵称</th>
+            <th style="width:104px">角色</th>
+            <th style="width:74px" title="扫码赞赏后在这里点「标记」，标记即升 VIP">赞赏</th>
+            <th style="width:80px">状态</th>
+            <th style="width:150px">注册时间</th>
+            <th style="width:150px">最后登录</th>
+            <th style="width:300px">操作</th>
+          </tr>
+        </thead>
+        <tbody id="rows">
+          <tr><td colspan="8" class="empty">加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pager">
+      <span id="page-info"></span>
+      <button class="mini" id="prev">上一页</button>
+      <button class="mini" id="next">下一页</button>
+    </div>
+    </div><!-- /view-list -->
+
+    <div id="view-clean" hidden>
+      <p class="lead" style="margin:8px 0 12px">清理长期未登录、且名下没有任何数据的账号。管理员不会被清理；有数据的会被跳过。</p>
+
+      <div class="tools">
+        <label style="font-size:13px;color:var(--dim)">超过</label>
+        <input id="c-days" type="number" min="1" max="3650" value="30"
+          style="width:88px;background:var(--panel2);border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:8px 10px">
+        <label style="font-size:13px;color:var(--dim)">天未登录（从未登录的按注册时间算）</label>
+        <button class="btn primary" id="c-scan">扫描</button>
+      </div>
+
+      <div class="sum">
+        <span>符合条件 <b id="c-total">–</b></span>
+        <span>可删除 <b id="c-del">–</b></span>
+        <span>有数据跳过 <b id="c-skip">–</b></span>
+      </div>
+
+      <div class="tw">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:34px"><input type="checkbox" id="c-check-all" title="全选可删的"></th>
+              <th style="width:56px">ID</th>
+              <th>昵称</th>
+              <th style="width:150px">注册时间</th>
+              <th style="width:150px">最后登录</th>
+              <th style="width:200px">状态</th>
+            </tr>
+          </thead>
+          <tbody id="c-rows">
+            <tr><td colspan="6" class="empty">点「扫描」查看候选账号</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:12px;flex-wrap:wrap">
+        <span class="hint" id="c-picked">已选 0 个</span>
+        <button class="btn" id="c-purge" style="border-color:rgba(192,69,63,.5);color:#E8A0A0">
+          删除选中的账号
+        </button>
+      </div>
+
+      <div class="warnbox">
+        有业务数据的账号不会被删，会自动跳过并标出原因。
+      </div>
+
+      <div class="tools">
+        <button class="btn sm" id="c-backup">立即备份</button>
+        <span class="hint" id="c-bk-note">加载中…</span>
+      </div>
+      <div class="tw">
+        <table>
+          <thead>
+            <tr><th style="width:160px">时间</th><th style="width:200px">触发原因</th>
+                <th class="num" style="width:90px">大小</th><th>文件名</th></tr>
+          </thead>
+          <tbody id="c-bk-rows"><tr><td colspan="4" class="empty">加载中…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <details class="fold">
+      <summary>写操作审计<span class="hint">谁在什么时候动了什么，默认收起</span></summary>
+    <div class="tw" style="margin-top:8px">
+      <table>
+        <thead>
+          <tr><th style="width:160px">时间</th><th style="width:120px">操作人</th>
+              <th style="width:130px">动作</th><th>对象 / 变化</th></tr>
+        </thead>
+        <tbody id="audit">
+          <tr><td colspan="4" class="empty">加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    </details>
+  </main>
+</div>
+
+<!-- 新建用户 -->
+<div class="mask" id="m-new">
+  <div class="modal">
+    <h3>新建用户</h3>
+    <p class="hint">注册接口只能创建普通玩家，这里是唯一能直接建 VIP / 管理员的入口。</p>
+    <label>昵称</label>
+    <input id="n-nick" maxlength="64" placeholder="2-64 个字符">
+    <label>初始密码（至少 8 位，含字母和数字）</label>
+    <input id="n-pwd" maxlength="128" placeholder="留空则自动生成">
+    <label>再输一次</label>
+    <input id="n-pwd2" maxlength="128" placeholder="两次要一致">
+    <label>角色</label>
+    <select id="n-role">
+      <option value="player">普通玩家</option>
+      <option value="pro">VIP</option>
+      <option value="admin">管理员</option>
+    </select>
+    <div class="foot">
+      <button class="btn" data-close>取消</button>
+      <button class="btn primary" id="n-ok">创建</button>
+    </div>
+  </div>
+</div>
+
+<!-- 赞助码结果 -->
+<div class="mask" id="m-code">
+  <div class="modal" style="max-width:560px">
+    <h3>赞助码</h3>
+    <p class="hint">一码一人，兑换一次即失效。已兑换的不能作废（那条记录是赞助来源的唯一凭证）。</p>
+    <div class="tools" style="margin:12px 0 10px">
+      <input id="code-count" type="number" min="1" max="20" value="1"
+             style="width:76px" title="生成数量（1-20）">
+      <button class="btn primary" id="code-gen">生成</button>
+      <span class="hint" id="code-note"></span>
+    </div>
+    <div class="tw" style="max-height:320px;overflow:auto">
+      <table>
+        <thead>
+          <tr><th>兑换码</th><th style="width:158px">状态</th><th style="width:64px">操作</th></tr>
+        </thead>
+        <tbody id="code-rows"><tr><td colspan="3" class="empty">加载中…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="foot"><button class="btn" data-close>关闭</button></div>
+  </div>
+</div>
+
+<!-- 密码结果 -->
+<div class="mask" id="m-pwd">
+  <div class="modal">
+    <h3>密码已重置</h3>
+    <p class="hint">这串明文只显示一次，关掉就找不回来了。对方的其他会话已全部掉线。</p>
+    <div class="pwd-box" id="pwd-text">–</div>
+    <div class="foot">
+      <button class="btn" id="pwd-copy">复制</button>
+      <button class="btn primary" data-close>知道了</button>
+    </div>
+  </div>
+</div>
+
+<!-- 用户详情 -->
+<div class="mask" id="m-detail">
+  <div class="modal">
+    <h3 id="d-title">用户详情</h3>
+    <p class="hint" id="d-sub">–</p>
+    <div id="d-refs" style="font-size:13px;color:var(--dim);line-height:1.9"></div>
+    <div class="foot"><button class="btn primary" data-close>关闭</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="js/auth.js?v=20245e6d"></script>
+<script src="js/users.js?v=8008fc69"></script>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

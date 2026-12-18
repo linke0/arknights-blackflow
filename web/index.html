@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     工作台  index.html
+     ----------------------------------------------------------------------------
+     登录后的落地页，作用是「分流」：告诉玩家这里能干什么、从哪进去。
+     结构：顶栏 → 左侧导航（探索 / 工具 / 管理 / 更多）→ 右侧内容（入口卡 + 上手三步）
+     角色差异：.admin-only 区块和小节由 auth.js 打的 html[data-role] 控制显隐，
+              玩家看不到「数据概览」「项目文档」这些后台内容。
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache,no-store,must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>黑流树海 · 路线规划</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<link rel="stylesheet" href="css/entry.css?v=38ead1eb">
+<style>
+  /* 角色显隐的唯一开关：非管理员不渲染 .admin-only；网格容器要单独还原成 grid */
+  .admin-only{display:none}
+  html[data-role="admin"] .admin-only{display:block}
+  html[data-role="admin"] .admin-only.grid{display:grid}
+
+</style>
+<!-- role-boot: 首帧前写好角色，避免导航管理段闪一下（改这里要重跑 tools/gen_nav.py） -->
+<script>
+try{
+  var _s = JSON.parse(localStorage.getItem("heiliu-session") || "null");
+  document.documentElement.setAttribute("data-role", (_s && _s.role) || "guest");
+}catch(e){
+  document.documentElement.setAttribute("data-role", "guest");
+}
+</script>
+</head>
+<body>
+<!-- 顶栏：右侧的版本号之后会被 auth.js 追加用户名/角色/退出 -->
+<div class="topbar">
+  <a class="brand" href="index.html"><span class="mark">BT</span>黑流领航</a>
+  <span class="path">工作台</span>
+  <span class="sp"></span>
+  <span class="ver">1.0</span>
+</div>
+<div class="app">
+  <!-- ==========================================================================
+       左侧导航
+       --------------------------------------------------------------------------
+       四段分组，右侧 meta 是计数（节点 27 / 藏品 301 / 构造 64 / 表数以数据概览为准），
+       让玩家不点进去也知道里面有多少东西。
+       「管理」整段带 data-admin，非管理员会在脚本里被整块移除（不是隐藏，是删掉）。
+       ======================================================================= -->
+  <aside class="side">
+  <div class="theme-card">
+    <div class="kicker">THEME</div>
+    <b>沉沦者的黑流树海</b>
+    <span>ROGUE 6 · 平面探索</span>
+  </div>
+  <div class="grp">探索</div>
+  <a class="on" href="index.html"><span class="i">01</span>档案</a>
+  <a href="nodes.html"><span class="i">02</span>节点<span class="meta">27</span></a>
+  <a href="mechanics.html"><span class="i">03</span>机制</a>
+  <a href="relics.html"><span class="i">04</span>藏品池<span class="meta">301</span></a>
+  <a href="nodetable.html"><span class="i">05</span>节点表</a>
+  <a href="stats.html"><span class="i">06</span>统计</a>
+  <a href="community.html"><span class="i">07</span>广场</a>
+  <a href="friends.html"><span class="i">08</span>好友</a>
+  <div class="grp">工具</div>
+  <a href="planner.html"><span class="i">09</span>地图规划<span class="meta">64</span></a>
+  <div class="grp" data-admin>管理</div>
+  <a data-admin href="users.html"><span class="i">10</span>用户管理</a>
+  <a data-admin href="moderation.html"><span class="i">11</span>内容管理</a>
+  <div class="grp">更多</div>
+  <a href="sponsor.html"><span class="i">12</span>赞助</a>
+  <a href="about.html"><span class="i">13</span>关于</a>
+  <div class="side-foot">数据：路标档案 / 游戏内口径<br>口径见「机制速查」</div>
+</aside>
+
+  <!-- ==========================================================================
+       右侧内容区，从上到下六段：
+         ① 标题与一句话定位      ② 主行动按钮（开始规划 / 查节点）
+         ③ 两个工具入口卡        ④ 「先把机制看明白」三张科普卡
+         ⑤ 三步上手              ⑥ 口径说明（算法前提，避免误读分数）
+         ⑦ 管理端数据概览（.admin-only，只有 admin 登录才渲染）
+       ======================================================================= -->
+  <main class="content">
+    <!-- ① 标题区：kicker 全大写小字是装饰性栏目名 -->
+    <h1>黑流树海，<span class="accent">下一步走哪</span></h1>
+
+    <!-- ② 主行动：最重要的两个动作放最上，避免被下面的卡片淹没 -->
+    <div style="display:flex;gap:8px;margin:16px 0 4px;flex-wrap:wrap">
+      <a class="btn primary" href="planner.html">开始规划 →</a>
+      <a class="btn" href="nodes.html">查节点价值</a>
+    </div>
+
+    <!-- ③ 工具卡：两个真正的工具，其余页面都算「参考内容」 -->
+    <div class="grid g2" style="margin-top:22px">
+      <a class="card" href="planner.html" style="padding:18px">
+        
+        <h3 style="margin:6px 0;font-size:17px">地图规划</h3>
+        <p>64 张主地图构造，覆盖层 I–VI、追忆 10 张、树洞 9 张，按 1.1、1.2… 编号。</p>
+        <p style="margin-top:10px;color:var(--cyan);font-family:var(--mono);font-size:11.5px">打开</p>
+      </a>
+      <a class="card" href="nodes.html" style="padding:18px">
+        
+        <h3 style="margin:6px 0;font-size:17px">节点速查</h3>
+        <p>27 类节点的资源 / 战力 / 风险 / 信息 / 目标五维，按模式实时算分，可搜索排序。</p>
+        <p style="margin-top:10px;color:var(--cyan);font-family:var(--mono);font-size:11.5px">打开</p>
+      </a>
+      <a class="card" href="relics.html" style="padding:18px">
+        
+        <h3 style="margin:6px 0;font-size:17px">藏品池</h3>
+        <p>301 件藏品与零件，带游戏图标、诡意行商售价、稀有度与池内概率；可搜索筛选排序。</p>
+        <p style="margin-top:10px;color:var(--cyan);font-family:var(--mono);font-size:11.5px">打开</p>
+      </a>
+      <a class="card" href="nodetable.html" style="padding:18px">
+        
+        <h3 style="margin:6px 0;font-size:17px">节点表</h3>
+        <p>距离范围、数量范围、出现概率、各层事件四项切换；数据取自站点观测样本。</p>
+        <p style="margin-top:10px;color:var(--cyan);font-family:var(--mono);font-size:11.5px">打开</p>
+      </a>
+    </div>
+
+    <!-- ④ 机制类参考页：先懂规则再用工具，否则算出的分数会被误读 -->
+    <h2>先把机制看明白</h2>
+    <div class="grid g3">
+      <a class="card" href="mechanics.html">
+        <h3 style="margin:6px 0;font-size:15px">机制速查</h3>
+        <p>四向连通、1 格 1 点、三种出口、追猎；哪些节点值得绕路。</p>
+      </a>
+      <a class="card" href="stats.html">
+        <h3 style="margin:6px 0;font-size:15px">数据统计</h3>
+        <p>节点类别分布、五维均值、各层构造构成、模式权重对比。</p>
+      </a>
+      <a class="card" href="about.html">
+        <h3 style="margin:6px 0;font-size:15px">关于与口径</h3>
+        <p>数据来源、它做什么/不做什么、更新日志。</p>
+      </a>
+    </div>
+
+    <!-- ⑤ 上手三步：新玩家最短路径，三张卡对应规划器里要动的地方 -->
+    <h2>三步上手</h2>
+    <div class="grid g3">
+      <div class="card">
+        <p style="margin:6px 0 0">打开<a href="planner.html">地图规划</a>，选层（I–VI / 追忆 / 树洞）。</p></div>
+      <div class="card">
+        <p style="margin:6px 0 0">选一张构造（1.1、1.2…），画布会带出起点与终点。</p></div>
+      <div class="card">
+        <p style="margin:6px 0 0">对比推荐 #1/#2/#3，看逐步明细里的累计得分。</p></div>
+    </div>
+
+    <!-- ⑥ 口径声明：把算法的前提写在明面上，避免玩家把分数当唯一答案 -->
+    <div class="msg on" style="margin-top:20px">
+      <b>口径</b>：行动力按「每经过 1 个格点消耗 1 点」计算，四向连通；
+      出口为险路尽头 / 险路小径 / 险路恶敌。节点五维是经验值，结果用于比较路线，不是唯一答案。
+    </div>
+
+    <!-- ⑦ 管理端数据概览：整块 .admin-only，玩家浏览器里根本不会显示
+          #distBox 里的柱状条由页面底部脚本按真实表数算出来 -->
+    <div class="admin-only" style="margin-top:26px">
+      <h2>数据概览</h2>
+      <div class="grid g2">
+        <div class="card">
+          <p style="margin:6px 0 0;font-size:13px"><b id="tblCount">–</b> 张表，按域分布见图。</p></div>
+        <div class="card" id="distBox"><p class="hint" style="margin:0">加载中…</p></div>
+      </div>
+    </div>
+
+    <!-- 页脚：「项目文档」链接只在管理员可见 -->
+    <footer class="foot">
+      <span>黑流领航 · 非官方二次创作 · <a href="javascript:;" id="replayEntry" style="color:inherit;text-decoration:underline;text-underline-offset:2px">重播开场</a></span>
+      <span class="admin-only"><a href="docs.html">项目文档 →</a></span>
+    </footer>
+  </main>
+</div>
+<!-- schema-data.js 有几十 KB，只有管理员算「按域的表数量」时才用得上。
+     普通玩家不加载它 —— 首页少一个几十 KB 的请求，首屏快很多。 -->
+<script src="js/auth.js?v=20245e6d"></script>
+<script src="js/entry.js?v=5c77a6ee"></script>
+<script>
+/* ----------------------------------------------------------------------------
+ * 工作台的内联脚本，两件事：
+ *   ① 按角色删掉侧栏里带 data-admin 的整块（管理分组标题 + 四个链接）
+ *   ② 管理员额外渲染「按域的表数量」柱状条（此时才去取 schema-data.js）
+ * 放在 auth.js 之后执行，才能拿到正确的 data-role 和 window.Auth。
+ * ------------------------------------------------------------------------- */
+(async function(){
+  const role = (window.Auth && Auth.role()) ? Auth.role() : 'guest';
+
+  // ① 侧栏 admin 项：非管理员直接移除，不是用 CSS 隐藏（避免被开发者工具改回来）
+  document.querySelectorAll('[data-admin]').forEach(el => {
+    if (role !== 'admin') el.remove();
+  });
+
+  if (role !== 'admin') return;   // 普通角色到此为止，不再下载任何脚本
+
+  // ② 管理员专属：按需加载 schema-data.js（下载失败也不影响其他功能）
+  if (!window.SCHEMA) {
+    await new Promise((done) => {
+      const s = document.createElement('script');
+      s.src = 'js/schema-data.js';
+      s.onload = done; s.onerror = done;
+      document.head.appendChild(s);
+    });
+  }
+
+  // ③ 统计每个域有多少张表，按数量画横条
+  const tables = (window.SCHEMA && window.SCHEMA.tables) || [];
+  const cntEl = document.getElementById('tblCount');
+  if (cntEl) cntEl.textContent = String(tables.length);   // 与 schema-data 同源，不再写死
+  const order = ['词条','对局','识别','社区','用户与运维','改表新增','运维'];  // 固定显示顺序
+  const count = {};
+  tables.forEach(t => count[t.domain] = (count[t.domain]||0)+1);
+  const max = Math.max.apply(null, Object.values(count).concat([1]));   // 以最多的域为 100% 基准
+  const box = document.getElementById('distBox');
+  if (box) box.innerHTML = order.filter(d=>count[d]).map(d=>`
+      <div style="margin-bottom:9px">
+        <div style="display:flex;justify-content:space-between;font-size:12.5px">
+          <span style="color:var(--dim)">${d}</span>
+          <span style="font-family:var(--mono);color:var(--cyan)">${count[d]}</span></div>
+        <div class="bar"><i style="width:${Math.round(count[d]/max*100)}%"></i></div>
+      </div>`).join('') + `<p class="hint" style="margin:6px 0 0">合计 ${tables.length} 张</p>`;
+})();
+</script>
+
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

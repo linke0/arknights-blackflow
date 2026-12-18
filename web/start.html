@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     入口页  start.html
+     ----------------------------------------------------------------------------
+     唯一作用：把访问者送到登录页。
+     为什么需要它：交作业/分享时别人拿到的是一个文件夹，双击哪个文件不确定；
+     把 start.html 作为固定入口（配合「打开作品.url」快捷方式），
+     点进来一定能到登录页，不会因为直接点某个内页而看到 403。
+     跳转用 <meta http-equiv="refresh">，纯 HTML 实现、零脚本依赖；
+     下面还留了一个手动链接，万一浏览器禁用了自动跳转也能继续。
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<!-- 0 秒后跳转到登录页；这是本页的唯一逻辑 -->
+<meta http-equiv="refresh" content="0; url=login.html">
+<title>黑流领航 · 正在进入</title>
+<style>
+  /* 极简样式：居中一行提示，配色与主站一致（深底 + 青色链接） */
+  body{margin:0;background:#060a09;color:#dce6e1;font-family:"PingFang SC","Microsoft YaHei",sans-serif;
+    display:grid;place-items:center;height:100vh}
+  a{color:#3fe0c8}
+  p{font-size:14px;color:#7e95a4}
+</style>
+</head>
+<body>
+  <div style="text-align:center">
+    <p>正在进入黑流领航…</p>
+    <p>如果没有自动跳转，<a href="login.html">点这里登录</a></p>
+  </div>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

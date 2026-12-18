@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     账号清理  purge.html（已并入 users.html）
+     ----------------------------------------------------------------------------
+     清理功能现在是用户管理页里的一个 tab，这里只做跳转，保留旧链接可用。
+     不直接删文件：有人可能收藏了 /purge.html，或者从旧文档点进来。
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache,no-store,must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>账号清理 · 已并入用户管理</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<meta http-equiv="refresh" content="0; url=users.html?tab=clean">
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html"><span class="mark">BT</span>黑流领航</a>
+  <span class="path">账号清理</span>
+  <span class="sp"></span>
+  <span class="ver">1.0</span>
+</div>
+<main class="content" style="padding:44px 26px">
+  <div class="kicker">MOVED</div>
+  <h1>账号清理已并入「用户管理」</h1>
+  <p class="lead">同样的功能，现在在用户管理页的「长期未登录」标签里，不用来回切页面。</p>
+  <p style="margin-top:18px"><a class="btn primary" href="users.html?tab=clean">前往用户管理</a></p>
+</main>
+<script>location.replace("users.html?tab=clean");</script>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

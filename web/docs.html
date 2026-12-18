@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     文档中心  docs.html
+     ----------------------------------------------------------------------------
+     管理端页面（仅 admin）：把「评审材料」集中在一处，和玩家工具彻底分开。
+     六张卡片指向六个文档页：
+       prd.html       产品需求文档（16 章 + 3 附录）
+       refactor.html  重构说明（哪些改了、为什么改）
+       migration.html 改表实战（6 个数据库改表需求）
+       review.html    评审台账（自审 + 外部评审逐条）
+       code.html      代码与验证（交付清单、命令、测试分组）
+       最后一卡是「为什么单独放」的设计说明，不是链接。
+     文档本身是静态 HTML，不含交互逻辑。
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>文档中心 · 黑流领航</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<!-- role-boot: 首帧前写好角色，避免导航管理段闪一下（改这里要重跑 tools/gen_nav.py） -->
+<script>
+try{
+  var _s = JSON.parse(localStorage.getItem("heiliu-session") || "null");
+  document.documentElement.setAttribute("data-role", (_s && _s.role) || "guest");
+}catch(e){
+  document.documentElement.setAttribute("data-role", "guest");
+}
+</script>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html"><span class="mark">BT</span>黑流领航</a>
+  <span class="path">文档中心</span>
+  <span class="sp"></span>
+  <span class="ver">1.0</span>
+</div>
+<div class="app">
+  <aside class="side">
+  <div class="theme-card">
+    <div class="kicker">THEME</div>
+    <b>沉沦者的黑流树海</b>
+    <span>ROGUE 6 · 平面探索</span>
+  </div>
+  <div class="grp">探索</div>
+  <a href="index.html"><span class="i">01</span>档案</a>
+  <a href="nodes.html"><span class="i">02</span>节点<span class="meta">27</span></a>
+  <a href="mechanics.html"><span class="i">03</span>机制</a>
+  <a href="relics.html"><span class="i">04</span>藏品池<span class="meta">301</span></a>
+  <a href="nodetable.html"><span class="i">05</span>节点表</a>
+  <a href="stats.html"><span class="i">06</span>统计</a>
+  <a href="community.html"><span class="i">07</span>广场</a>
+  <a href="friends.html"><span class="i">08</span>好友</a>
+  <div class="grp">工具</div>
+  <a href="planner.html"><span class="i">09</span>地图规划<span class="meta">64</span></a>
+  <div class="grp" data-admin>管理</div>
+  <a data-admin href="users.html"><span class="i">10</span>用户管理</a>
+  <a data-admin href="moderation.html"><span class="i">11</span>内容管理</a>
+  <div class="grp">更多</div>
+  <a href="sponsor.html"><span class="i">12</span>赞助</a>
+  <a href="about.html"><span class="i">13</span>关于</a>
+  <div class="side-foot">数据：路标档案 / 游戏内口径<br>口径见「机制速查」</div>
+</aside>
+
+  <main class="content">
+    <div class="kicker">DOCS</div>
+    <h1>文档中心</h1>
+    <p class="lead">这里放的是<strong>项目评审材料</strong>，不是工具使用说明。普通使用者只需要左侧三个工具。</p>
+    <!-- 引导条：明确告诉误入者「这里不是查路线的地方」，减少找不到工具的情况 -->
+    <div class="msg warn on" style="margin-top:12px">
+      如果你的目的是「查路线怎么走」或「看表结构」，请直接用工具页；下面这些是给评审/开发看的。
+    </div>
+
+    <!-- 六张卡：前五张跳文档页，最后一张是设计说明（无链接） -->
+    <div class="grid g2" style="margin-top:16px">
+      <!-- PRD：需求侧文档，体量最大（约 180KB），带侧栏目录 -->
+      <a class="card" href="prd.html">
+        <div class="kicker">PRD</div>
+        <h3 style="margin-top:6px">产品需求文档</h3>
+        <p>16 章 + 3 附录：玩法背景、功能需求、数据字典、状态机、边界条件、接口约定、技术方案、改表实战、自审响应；
+           含真后端与真鉴权的实现口径、触屏/键盘/导出，以及三条部署路线与 HTTPS 说明。</p>
+        <p class="hint" style="margin-top:8px">HTML 版带侧栏目录，约 142KB · 第四/五/八/十二章为设计稿</p>
+      </a>
+      <!-- 重构说明：记录「从文档到工程」的改动轨迹，与 PRD 分开维护 -->
+      <a class="card" href="refactor.html">
+        <div class="kicker">REFACTOR</div>
+        <h3 style="margin-top:6px">重构说明 v1.3</h3>
+        <p>从原始 15 章文档到工程级交付的改动记录：补了什么、推翻了什么、哪些坑是自己埋的。</p>
+        <p class="hint" style="margin-top:8px">独立文档，与 PRD 分开维护</p>
+      </a>
+      <!-- 改表实战：6 个迁移需求，每个都附「为什么不换一种改法」 -->
+      <a class="card" href="migration.html">
+        <div class="kicker">MIGRATION</div>
+        <h3 style="margin-top:6px">改表实战</h3>
+        <p>6 个数据库改表需求：拆子表 / 加明细 / 独立表 / 主从 / 凭证 / 多对多，每个都给出「为什么不换一种改法」。</p>
+      </a>
+      <!-- 评审台账：自审 + 外部评审逐条处理结果 -->
+      <a class="card" href="review.html">
+        <div class="kicker">REVIEW</div>
+        <h3 style="margin-top:6px">评审台账</h3>
+        <p>两轮自审 16 项 + 外部评审 43 项，按「已修 / 未修 / 不能修」分类，含不修的理由。</p>
+      </a>
+      <!-- 代码与验证：交付清单、运行命令、测试分组 -->
+      <a class="card" href="code.html">
+        <div class="kicker">CODE</div>
+        <h3 style="margin-top:6px">代码与验证</h3>
+        <p>交付清单对账、运行命令、88 项测试分组、环境变量与部署前提。</p>
+      </a>
+      <!-- 设计说明卡（非链接）：解释为什么文档不放在玩家导航里 -->
+      <div class="card">
+        <div class="kicker">SEPARATION</div>
+        <h3 style="margin-top:6px">为什么单独放</h3>
+        <p>工具是给玩家用的，PRD 是给评审和开发用的。两者混在一个导航里，使用者会被需求文档淹没——
+        所以工具站只保留工具入口，文档单独成区。</p>
+      </div>
+    </div>
+
+    <footer class="foot">
+      <span>黑流领航 · 数据库设计改表实战</span>
+      <span>非官方二次创作 · 版权归上海鹰角网络科技有限公司</span>
+    </footer>
+  </main>
+</div>
+<!-- auth.js：本页及下面五个文档页都只允许 admin 访问，其他角色会看到 403 -->
+<script src="js/auth.js?v=20245e6d"></script>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

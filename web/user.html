@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     广场  community.html
+     ----------------------------------------------------------------------------
+     玩家发帖（文字 + 一张截图）、浏览、点进详情看评论。
+     图片在前端就压到 1600px / JPEG 0.82，再以 base64 提交——
+     避免用户传 8MB 原图把服务器流量和存储吃光。
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache,no-store,must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>用户 · 黑流领航</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<!-- role-boot: 首帧前写好角色，避免导航管理段闪一下（改这里要重跑 tools/gen_nav.py） -->
+<script>
+try{
+  var _s = JSON.parse(localStorage.getItem("heiliu-session") || "null");
+  document.documentElement.setAttribute("data-role", (_s && _s.role) || "guest");
+}catch(e){
+  document.documentElement.setAttribute("data-role", "guest");
+}
+</script>
+<style>
+  .board-head{display:flex;gap:12px;align-items:center;margin:14px 0 0;flex-wrap:wrap}
+  .rule{flex:1;min-width:240px;font-size:12px;color:var(--faint);line-height:1.6;
+    border-left:2px solid var(--line2);padding-left:10px}
+  .rule b{color:var(--dim);font-weight:500;margin-right:6px}
+  .compose{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:14px 0}
+
+  /* 误删后的就地提示：变灰 + 虚线边，一条「恢复」按钮，不另开页面 */
+  .card.is-deleted{opacity:.62;border-style:dashed;background:rgba(10,17,25,.6)}
+  .card.is-deleted .body{color:var(--faint);cursor:default}
+  .badge.dead{color:var(--blood);border-color:rgba(192,69,63,.45);background:rgba(192,69,63,.08)}
+  .mini.ok{color:var(--cyan);border-color:rgba(63,224,200,.45)}
+  .mini.ok:hover{background:rgba(63,224,200,.1)}
+  .compose textarea{width:100%;min-height:78px;resize:vertical;background:var(--panel2);
+    border:1px solid var(--line);border-radius:8px;color:var(--fg);padding:10px 12px;font-size:14px;
+    font-family:var(--sans)}
+  .compose .row{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+  .compose .hint{font-size:12px;color:var(--faint)}
+  .thumb{max-height:120px;border-radius:8px;border:1px solid var(--line);display:none}
+
+  .feed{display:flex;flex-direction:column;gap:12px;margin-top:8px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;
+    transition:border-color .15s}
+  .card:hover{border-color:var(--line2)}
+  .card .head{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--faint);margin-bottom:8px}
+  .card .nick{color:var(--fg);font-weight:500}
+  .card .body{font-size:14px;line-height:1.7;color:var(--fg);white-space:pre-wrap;word-break:break-word;
+    cursor:pointer}
+  .card img.shot{max-width:100%;max-height:340px;border-radius:8px;margin-top:10px;border:1px solid var(--line);
+    cursor:pointer;display:block}
+  .card .foot{display:flex;gap:14px;margin-top:10px;font-size:12px;color:var(--faint)}
+  .badge{display:inline-block;font-size:10px;padding:1px 6px;border-radius:8px;border:1px solid var(--line)}
+  .badge.hidden{color:var(--amber);border-color:rgba(232,163,61,.45)}
+  .empty{color:var(--faint);text-align:center;padding:40px 0;font-size:13px}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);
+    background:var(--raise);border:1px solid var(--line2);color:var(--fg);border-radius:8px;
+    padding:10px 16px;font-size:13px;opacity:0;transition:.2s;z-index:60;pointer-events:none}
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .toast.err{border-color:rgba(178,58,58,.6);color:#F0B0B0}
+</style>
+<style>
+  /* 个人主页：一张用户卡 + 一条紧凑的帖子列表。
+     不用广场那种大卡片 —— 这里一屏要放得下 20 条。 */
+  /* 手机窄屏：头像 + 信息 + 按钮横排会挤，改成竖排堆叠 */
+  @media(max-width:560px){
+    .ucard{flex-wrap:wrap}
+    .ucard .acts{width:100%;margin-left:0;justify-content:flex-end}
+  }
+  .ucard{display:flex;gap:14px;align-items:center;background:var(--panel);
+    border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
+  .ucard .ava{width:46px;height:46px;border-radius:12px;background:rgba(63,224,200,.1);
+    border:1px solid rgba(63,224,200,.32);display:flex;align-items:center;justify-content:center;
+    font-size:18px;color:var(--cyan);font-weight:600;text-transform:uppercase}
+  .ucard .nm{font-size:17px;color:var(--fg);display:flex;align-items:center;gap:8px}
+  .ucard .meta{font-size:12px;color:var(--faint);margin-top:4px;display:flex;gap:12px;flex-wrap:wrap}
+  .ucard .acts{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+
+  .pitem{background:var(--panel);border:1px solid var(--line);border-radius:9px;
+    padding:12px 14px;margin-bottom:9px}
+  .pitem.dead{opacity:.6;border-style:dashed;background:rgba(10,17,25,.6)}
+  .pitem .ptxt{font-size:13.5px;line-height:1.7;color:var(--fg);
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .pitem.dead .ptxt{color:var(--faint)}
+  .pitem .pmeta{display:flex;gap:10px;align-items:center;font-size:11px;color:var(--faint);margin-top:7px}
+  .pitem .pmeta .sp{flex:1}
+  .pitem .pact{display:flex;gap:8px}
+  .sect{display:flex;align-items:center;gap:10px;margin:18px 0 8px;font-size:12px;
+    color:var(--dim);letter-spacing:.06em}
+  .sect .rule{flex:1;height:1px;background:var(--line)}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <a class="brand" href="index.html"><span class="mark">BT</span>黑流领航</a>
+  <span class="path">探索 / 广场</span>
+  <span class="sp"></span>
+  <span class="ver">1.0</span>
+</div>
+
+<div class="app">
+  <aside class="side">
+  <div class="theme-card">
+    <div class="kicker">THEME</div>
+    <b>沉沦者的黑流树海</b>
+    <span>ROGUE 6 · 平面探索</span>
+  </div>
+  <div class="grp">探索</div>
+  <a href="index.html"><span class="i">01</span>档案</a>
+  <a href="nodes.html"><span class="i">02</span>节点<span class="meta">27</span></a>
+  <a href="mechanics.html"><span class="i">03</span>机制</a>
+  <a href="relics.html"><span class="i">04</span>藏品池<span class="meta">301</span></a>
+  <a href="nodetable.html"><span class="i">05</span>节点表</a>
+  <a href="stats.html"><span class="i">06</span>统计</a>
+  <a href="community.html"><span class="i">07</span>广场</a>
+  <a href="friends.html"><span class="i">08</span>好友</a>
+  <div class="grp">工具</div>
+  <a href="planner.html"><span class="i">09</span>地图规划<span class="meta">64</span></a>
+  <div class="grp" data-admin>管理</div>
+  <a data-admin href="users.html"><span class="i">10</span>用户管理</a>
+  <a data-admin href="moderation.html"><span class="i">11</span>内容管理</a>
+  <div class="grp">更多</div>
+  <a href="sponsor.html"><span class="i">12</span>赞助</a>
+  <a href="about.html"><span class="i">13</span>关于</a>
+  <div class="side-foot">数据：路标档案 / 游戏内口径<br>口径见「机制速查」</div>
+</aside>
+
+    <main class="content">
+    <div class="path">探索 / 广场 / 用户</div>
+    <div id="ucard" class="ucard"><span style="color:var(--faint)">加载中…</span></div>
+
+    <div class="sect"><span id="listTitle">帖子</span><span class="rule"></span></div>
+    <div id="posts"></div>
+
+    <div id="deletedWrap" hidden>
+      <div class="sect"><span>我删除的帖子</span><span class="rule"></span>
+        </div>
+      <div id="deleted"></div>
+      <div id="deletedCmtWrap" hidden style="margin-top:18px">
+        <div class="sect"><span>我删除的评论</span><span class="rule"></span></div>
+        <div id="deletedCmt"></div>
+      </div>
+    </div>
+  </main>
+
+<script src="js/auth.js?v=20245e6d"></script>
+<script src="js/user.js?v=229cff6c"></script>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

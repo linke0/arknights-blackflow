@@ -1,0 +1,22 @@
+[Unit]
+Description=Blackstream backend (FastAPI)
+After=network.target
+
+[Service]
+Type=simple
+User=blackflow
+Group=blackflow
+WorkingDirectory=/opt/blackflow/backend
+EnvironmentFile=/etc/blackflow/env
+ExecStart=/opt/blackflow/venv/bin/python -m uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1
+Restart=always
+RestartSec=3
+
+# 基本加固：只让它写自己的目录
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/opt/blackflow/backend
+
+[Install]
+WantedBy=multi-user.target

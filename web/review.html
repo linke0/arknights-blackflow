@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     评审台账  review.html
+     ----------------------------------------------------------------------------
+     管理端文档页（仅 admin）：把两轮自审 + 外部评审的问题逐条列出来，
+     每条都带处置结果或「不修的理由」。这一页的价值在于「承认问题」，
+     而不是只展示做成的部分。
+     
+     结构：
+       四个 KPI（总数 / 已修 / 未修 / 不能修）
+       状态筛选按钮 + 搜索框
+       问题表（状态 / 编号 / 问题描述 / 处置或原因）
+       结论强度提示（提醒不要按 ✓ 排开发计划）
+     
+     数据就在页面底部的 ITEMS 数组里，KPI 与列表都从这一份数组算，便于随文档一起评审。
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>评审台账 · 黑流领航</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<!-- role-boot: 首帧前写好角色，避免导航管理段闪一下（改这里要重跑 tools/gen_nav.py） -->
+<script>
+try{
+  var _s = JSON.parse(localStorage.getItem("heiliu-session") || "null");
+  document.documentElement.setAttribute("data-role", (_s && _s.role) || "guest");
+}catch(e){
+  document.documentElement.setAttribute("data-role", "guest");
+}
+</script>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html"><span class="mark">BT</span>黑流领航</a>
+  <span class="path">项目 / 评审台账</span>
+  <span class="sp"></span>
+  <span class="ver">1.0</span>
+</div>
+<div class="app">
+  <aside class="side">
+  <div class="theme-card">
+    <div class="kicker">THEME</div>
+    <b>沉沦者的黑流树海</b>
+    <span>ROGUE 6 · 平面探索</span>
+  </div>
+  <div class="grp">探索</div>
+  <a href="index.html"><span class="i">01</span>档案</a>
+  <a href="nodes.html"><span class="i">02</span>节点<span class="meta">27</span></a>
+  <a href="mechanics.html"><span class="i">03</span>机制</a>
+  <a href="relics.html"><span class="i">04</span>藏品池<span class="meta">301</span></a>
+  <a href="nodetable.html"><span class="i">05</span>节点表</a>
+  <a href="stats.html"><span class="i">06</span>统计</a>
+  <a href="community.html"><span class="i">07</span>广场</a>
+  <a href="friends.html"><span class="i">08</span>好友</a>
+  <div class="grp">工具</div>
+  <a href="planner.html"><span class="i">09</span>地图规划<span class="meta">64</span></a>
+  <div class="grp" data-admin>管理</div>
+  <a data-admin href="users.html"><span class="i">10</span>用户管理</a>
+  <a data-admin href="moderation.html"><span class="i">11</span>内容管理</a>
+  <div class="grp">更多</div>
+  <a href="sponsor.html"><span class="i">12</span>赞助</a>
+  <a href="about.html"><span class="i">13</span>关于</a>
+  <div class="side-foot">数据：路标档案 / 游戏内口径<br>口径见「机制速查」</div>
+</aside>
+
+  <main class="content">
+    <div class="kicker">PROJECT / REVIEW</div>
+    <h1>评审台账</h1>
+    <p class="lead">两轮自审 + 外部评审批次的问题逐条列出。按状态筛选：修了、没修、不能修。</p>
+
+    <!-- ① 四个 KPI：由脚本按 ITEMS 实时统计，不写死数字 —— 
+         之前这里硬编码 59/39/13/7，而列表只有 37 条，一对照就穿帮 -->
+    <div class="grid g4" style="margin:14px 0 10px" id="kpi"></div>
+
+    <!-- ② 筛选控件：状态按钮（#filters 由脚本生成）+ 关键词搜索，两者叠加过滤 -->
+    <div class="seg" id="filters" style="margin:8px 0 10px"></div>
+    <div class="field" style="max-width:420px">
+      <input id="q" type="search" placeholder="搜索问题 / 编号 / 关键词…">
+    </div>
+    <!-- ③ 问题表：表体 #rows 由脚本按 ITEMS 渲染，状态列按类别着色（ok/warn/bad） -->
+    <div class="tw"><table>
+      <thead><tr><th style="width:88px">状态</th><th style="width:92px">编号</th><th>问题</th><th>处置 / 原因</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+
+    <!-- ④ 结论强度：唯一一处红框，用来说明「✓ 不等于业务验收通过」 -->
+    <h2>结论强度</h2>
+    <div class="msg bad on">
+      <b>不要按 ✓ 排开发计划</b>：文档里的 ✓ 只表示「接口已实现且契约一致」，不代表业务验收通过。
+      本文档状态是「待外部复审」，业务验收<strong>未通过</strong>。
+    </div>
+
+    <footer class="foot">
+      <span>黑流领航 · 数据库设计改表实战</span>
+      <span>非官方二次创作 · 版权归上海鹰角网络科技有限公司</span>
+    </footer>
+  </main>
+</div>
+<script>
+/* ----------------------------------------------------------------------------
+ * 台账数据 + 渲染逻辑。
+ * ITEMS 每项是四元数组：[状态, 编号, 问题描述, 处置或原因]
+ *   状态只有三种：已修 / 未修（有原因）/ 不能修（依赖未定的 Q 项）
+ *   编号规则：C-* 自审代码类、E* 外部评审环境类、P-* 外部评审流程类、
+ *             B* 未开工的 backlog、Q-* 依赖玩法组定稿的问题
+ * 渲染时状态列复用全局 .ok/.warn/.bad 配色，不另建样式。
+ * ------------------------------------------------------------------------- */
+const ITEMS = [
+  ["已修","C-01","鉴权自证式：信任 X-User-Id、注册可选 admin、登录无口令","PBKDF2 + HMAC 令牌；注册强制 player"],
+  ["已修","C-02","游客图片/任务落库、user_id=None 可读、上传路径穿越","要求登录；UUID+magic bytes；严格归属"],
+  ["已修","C-04","枚举存成员名大写，按小写过滤查不到","enum_col() 存 value；CHECK 同步小写"],
+  ["已修","C-05","确认闸门只查两个字段","四道闸门：状态/字段/置信度/非负"],
+  ["已修","C-06","未确认可推荐、action=0 误报 422、起点静默兜底、custom 权重无效","逐条补前置校验与权重归一化"],
+  ["已修","C-07","导图 500、改线无步骤、挂快照错序","GRAPH_LOCKED+force；复制 steps；序号唯一+重试"],
+  ["已修","C-08","验证脚本无断言、假阳性、非并发、不可重跑","删除脚本，改 88 项 pytest + 真并发"],
+  ["已修","C-09","迁移只是 create_all，存量库不加列","列 diff + ADD COLUMN + 改名 + 回填"],
+  ["已修","C-10","seed 与 smoke 冲突、测试硬编码 ID、共用库","独立临时库；随机昵称；无固定 ID"],
+  ["已修","C-12","SQLite 无 WAL / busy_timeout","连接事件设置 WAL + 5000ms"],
+  ["已修","E1","密钥有硬编码默认值","生产强制注入；dev 随机密钥文件"],
+  ["已修","E2","CORS 通配 + credentials","白名单，禁止 *"],
+  ["已修","E3","无登出/令牌吊销","token_version + ver 校验"],
+  ["已修","E4","上传无配额、无清理","size_bytes + 配额 + purge 脚本"],
+  ["已修","E5","置信度无法定位对象/字段","subject_* + field_path + value_json"],
+  ["已修","E6","词条弱校验、utcnow 弃用","三重校验；timeutil.utcnow()"],
+  ["已修","命名","裸 id、seq、entity、vip 表","全库统一 {实体}_id；vip→sponsorship"],
+  ["已修","P-40","重复保存无幂等","content_hash + 唯一索引 + 回填"],
+  ["已修","P-43","挂快照序号可能撞车","UNIQUE(run_id, order_seq) + 重试"],
+  ["未修","B1","OCR 识别未接入","需模型与推理服务；当前 job 直接置 done"],
+  ["未修","B2","前端 S1–S11 未开工","4 页最小闭环是数天工作量"],
+  ["未修","B3","长图分段（image_segment）","依赖 Q-11 档位定义与切图算法"],
+  ["未修","B4","A1 五类词条表未落地","part/stage/event/enemy/ending 属 14 张待落地"],
+  ["未修","B5","A2 微调批次","依赖 Q-08 批次规格与训练流水线"],
+  ["未修","B6","P5 实际走法反推","依赖 snapshot.order_seq 与连续截图算法"],
+  ["未修","C1","病毒扫描","需 ClamAV/云服务；公网部署前必须补"],
+  ["未修","C2","argon2","PBKDF2 12 万轮已够挡离线爆破"],
+  ["未修","C3","多实例限流","进程内实现；多副本需 Redis"],
+  ["未修","C4","PostgreSQL 适配","部分索引用了 sqlite_where"],
+  ["未修","C5","TLS/反代/结构化日志","属部署工程，不在骨架范围"],
+  ["不能修","Q-01","数值上限（战力/掉落/资源）","玩法组未定稿；填了就是编的"],
+  ["不能修","Q-02","effect_json 契约与权重","权重无法校准，「最优」不成立"],
+  ["不能修","Q-03","主题/区域官方命名","theme 表无法建"],
+  ["不能修","Q-04","奖励结构","掉落相关表无法建"],
+  ["不能修","Q-05","结局条件链","追结局模式只能占位"],
+  ["不能修","Q-11","分辨率档位与置信阈值","resolution_profile 空着"],
+  ["不能修","Q-13","限流具体配额","当前数值是拍的，不是产品定的"]
+];
+// 筛选状态：当前选中的状态标签 + 搜索关键词（小写）
+const STATES = ["全部","已修","未修","不能修"];
+let st = "全部", kw = "";
+
+/* 状态 → 颜色类名。复用 app.css 里已有的 .ok（绿）/.warn（黄）/.bad（红），
+   不新增样式，保证与站点其他地方语义一致 */
+function cls(s){ return s==="已修" ? "ok" : s==="未修" ? "warn" : "bad"; }
+
+/* 渲染：先生成筛选按钮，再按「状态 + 关键词」双重过滤 ITEMS，
+   最后把结果填进表体。空结果给一行「没有匹配项」兜底。 */
+function render(){
+  document.getElementById("filters").innerHTML = STATES.map(s =>
+    `<button data-s="${s}" class="${s===st?"on":""}">${s}</button>`).join("");
+  document.querySelectorAll("#filters button").forEach(b => b.onclick = () => { st = b.dataset.s; render(); });
+
+  // 关键词整行匹配（编号、描述、处置都参与），所以搜 C-01 或「幂等」都能命中
+  const list = ITEMS.filter(x => (st==="全部"||x[0]===st) &&
+    (!kw || x.join(" ").toLowerCase().includes(kw)));
+
+  document.getElementById("rows").innerHTML = list.map(x => `<tr>
+    <td class="${cls(x[0])}">${x[0]}</td><td><code>${x[1]}</code></td>
+    <td>${x[2]}</td><td class="mute">${x[3]}</td></tr>`).join("")
+    || '<tr><td colspan="4" class="mute">没有匹配项。</td></tr>';
+}
+
+// KPI 从 ITEMS 现算，保证「总数 = 列表条数」
+(function kpi(){
+  const cnt = { "已修": 0, "未修": 0, "不能修": 0 };
+  ITEMS.forEach(x => { cnt[x[0]] = (cnt[x[0]] || 0) + 1; });
+  const cells = [
+    [ITEMS.length, "问题总数"],
+    [cnt["已修"], "已修"],
+    [cnt["未修"], "未修（有原因）"],
+    [cnt["不能修"], "不能修（依赖 Q）"]
+  ];
+  document.getElementById("kpi").innerHTML = cells.map(([n, t]) =>
+    `<div class="card kpi"><b>${n}</b><span>${t}</span></div>`).join("");
+})();
+
+// 搜索实时生效（条数不大，不需要防抖）
+document.getElementById("q").oninput = e => { kw = e.target.value.trim().toLowerCase(); render(); };
+render();
+</script>
+<script src="js/auth.js?v=20245e6d"></script>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

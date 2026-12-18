@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     节点速查  nodes.html
+     ----------------------------------------------------------------------------
+     一页表格，回答「这个节点值不值得去」。三个控件改变表格内容：
+       搜索框   按节点名 / 说明过滤
+       排序按钮 默认 / 按当前得分 / 按风险 / 按目标 / 按信息价值
+       模式下拉 切换目标模式，最后一列「当前得分」会实时变
+
+     点任意一行 → 右侧抽屉打开，显示五维条形图 + 四种模式得分对比。
+     数值全部来自 node-data.js，与地图规划器共用，不另存一套。
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache,no-store,must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>节点速查 · 黑流领航</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<!-- role-boot: 首帧前写好角色，避免导航管理段闪一下（改这里要重跑 tools/gen_nav.py） -->
+<script>
+try{
+  var _s = JSON.parse(localStorage.getItem("heiliu-session") || "null");
+  document.documentElement.setAttribute("data-role", (_s && _s.role) || "guest");
+}catch(e){
+  document.documentElement.setAttribute("data-role", "guest");
+}
+</script>
+</head>
+<body>
+<!-- 顶栏：右侧留白，登录后会被 auth.js 补上用户区 -->
+<div class="topbar">
+  <a class="brand" href="index.html"><span class="mark">BT</span>黑流领航</a>
+  <span class="path">工具 / 节点速查</span>
+  <span class="sp"></span>
+  <span class="ver">1.0</span>
+</div>
+<div class="app">
+  <!-- 侧栏：与工作台同一套导航；本页高亮「节点」；管理段带 data-admin 由 index 脚本同款逻辑处理 -->
+  <aside class="side">
+  <div class="theme-card">
+    <div class="kicker">THEME</div>
+    <b>沉沦者的黑流树海</b>
+    <span>ROGUE 6 · 平面探索</span>
+  </div>
+  <div class="grp">探索</div>
+  <a href="index.html"><span class="i">01</span>档案</a>
+  <a class="on" href="nodes.html"><span class="i">02</span>节点<span class="meta">27</span></a>
+  <a href="mechanics.html"><span class="i">03</span>机制</a>
+  <a href="relics.html"><span class="i">04</span>藏品池<span class="meta">301</span></a>
+  <a href="nodetable.html"><span class="i">05</span>节点表</a>
+  <a href="stats.html"><span class="i">06</span>统计</a>
+  <a href="community.html"><span class="i">07</span>广场</a>
+  <a href="friends.html"><span class="i">08</span>好友</a>
+  <div class="grp">工具</div>
+  <a href="planner.html"><span class="i">09</span>地图规划<span class="meta">64</span></a>
+  <div class="grp" data-admin>管理</div>
+  <a data-admin href="users.html"><span class="i">10</span>用户管理</a>
+  <a data-admin href="moderation.html"><span class="i">11</span>内容管理</a>
+  <div class="grp">更多</div>
+  <a href="sponsor.html"><span class="i">12</span>赞助</a>
+  <a href="about.html"><span class="i">13</span>关于</a>
+  <div class="side-foot">数据：路标档案 / 游戏内口径<br>口径见「机制速查」</div>
+</aside>
+
+  <main class="content">
+    <div class="kicker">TOOL / NODE REFERENCE</div>
+    <h1>节点速查</h1>
+
+    <!-- 控件区：左边搜索占满剩余宽度，右边模式下拉固定 220px -->
+    <div class="grid" style="margin-top:14px;grid-template-columns:1fr 220px;gap:12px">
+      <div class="field"><label>搜索</label>
+        <input id="q" type="search" placeholder="节点名或说明…"></div>
+      <div class="field"><label>目标模式（影响得分列）</label>
+        <select id="mode"></select></div>
+    </div>
+    <!-- 排序按钮条：内容由 nodes.js 按 sorts 数组生成 -->
+    <div class="seg" id="sorts" style="margin:4px 0 12px"></div>
+
+    <!-- 主表：五维各一列 + 当前得分；表体 #rows 由脚本渲染 -->
+    <div class="tw">
+      <table>
+        <thead><tr>
+          <th>节点</th><th class="num">资源</th><th class="num">战力</th>
+          <th class="num">风险</th><th class="num">信息</th><th class="num">目标</th>
+          <th class="num">当前得分</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+
+    <footer class="foot">
+      <span>黑流领航 · 数据库设计改表实战</span>
+      <span>非官方二次创作 · 版权归上海鹰角网络科技有限公司</span>
+    </footer>
+  </main>
+</div>
+
+<!-- 右侧抽屉：点行后由 nodes.js 填充 #dbody 并加 .on 滑出；× 按钮关闭 -->
+<aside class="drawer" id="drawer">
+  <button class="x" onclick="document.getElementById('drawer').classList.remove('on')">×</button>
+  <div id="dbody"></div>
+</aside>
+
+<!-- node-data 提供数值 → nodes.js 渲染表格 → auth.js 最后做登录校验与顶栏装饰 -->
+<script src="js/node-data.js?v=bbaa51d4"></script>
+<script src="js/nodes.js?v=cb6a8892"></script>
+<script src="js/auth.js?v=20245e6d"></script>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

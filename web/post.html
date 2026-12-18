@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     帖子详情  post.html?id=123
+     ----------------------------------------------------------------------------
+     一帖一页，方便分享链接。评论不分页（单帖上限 300 条）。
+     作者和管理员能看到「删除」；管理员这里只做删除，隐藏/驳回在管理台做。
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache,no-store,must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>帖子 · 黑流领航</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<!-- role-boot: 首帧前写好角色，避免导航管理段闪一下（改这里要重跑 tools/gen_nav.py） -->
+<script>
+try{
+  var _s = JSON.parse(localStorage.getItem("heiliu-session") || "null");
+  document.documentElement.setAttribute("data-role", (_s && _s.role) || "guest");
+}catch(e){
+  document.documentElement.setAttribute("data-role", "guest");
+}
+</script>
+<style>
+  .post{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px}
+  /* 头部原来是 nowrap 的单行 flex：手机上宽度不够时，中文会被逐字压成
+     「管/理/员」这种竖排，极难看。允许换行 + 子项不压缩。 */
+  .post .head{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--faint);
+    margin-bottom:10px;flex-wrap:wrap;row-gap:6px}
+  .post .head > *{flex:0 0 auto}
+  /* 操作按钮（编辑/删除）：手机上占满一行右对齐，别和作者挤在一起 */
+  @media(max-width:560px){
+    .post .head .ops-mine{width:100%;display:flex;justify-content:flex-end;gap:8px}
+  }
+  .post .nick{color:var(--fg);font-weight:500;font-size:13px}
+  /* 昵称现在是指向个人主页的链接，别让它变成蓝字下划线 */
+  a.nick{text-decoration:none}
+  a.nick:hover{color:var(--cyan)}
+  .post .body{font-size:15px;line-height:1.85;white-space:pre-wrap;word-break:break-word}
+  .post img{max-width:100%;border-radius:10px;margin-top:14px;border:1px solid var(--line);display:block}
+  .badge{display:inline-block;font-size:10px;padding:1px 6px;border-radius:8px;border:1px solid var(--line);white-space:nowrap}
+  .badge.hidden{color:var(--amber);border-color:rgba(232,163,61,.45)}
+  .reject{margin-top:12px;padding:10px 12px;border-left:3px solid var(--blood);
+    background:rgba(178,58,58,.07);border-radius:0 8px 8px 0;font-size:13px;color:#E0B4B4}
+  .cmts{margin-top:22px}
+  .cmt{display:flex;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
+  .cmt .who{font-size:12px;color:var(--faint);min-width:110px}
+  .cmt .txt{flex:1;font-size:13.5px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
+  /* 评论操作：编辑 / 删除两个小按钮。.ops 本身是容器，
+     真正可点的是里面的 span —— 所以光标和 hover 都下沉一层。 */
+  .cmt .ops{font-size:11px;color:var(--faint);display:flex;gap:10px;align-items:center}
+  .cmt .ops span{cursor:pointer;white-space:nowrap}
+  .cmt .ops span:hover{color:var(--cyan)}
+  .cmt .ops span[data-del-cmt]:hover{color:var(--blood)}
+  .cmt-form{display:flex;gap:8px;margin-top:14px}
+  .cmt-form input{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+    color:var(--fg);padding:9px 12px;font-size:13.5px}
+  .empty{color:var(--faint);text-align:center;padding:26px 0;font-size:13px}
+  /* 已删除提示：从历史链接点进来时，让作者知道「这条没了，但能恢复」 */
+  .del-banner{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;
+    border:1px solid rgba(192,69,63,.35);background:rgba(192,69,63,.07);
+    border-radius:10px;padding:10px 12px;font-size:12.5px;color:#E0B4B4}
+  .del-banner b{color:#F0B0B0;font-weight:600}
+  .del-banner span.hint{color:#C8A0A0;font-size:12px}
+  .edited{font-size:10.5px;color:var(--faint);border:1px solid var(--line);
+    border-radius:4px;padding:0 4px;margin-left:2px}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);
+    background:var(--raise);border:1px solid var(--line2);color:var(--fg);border-radius:8px;
+    padding:10px 16px;font-size:13px;opacity:0;transition:.2s;z-index:60;pointer-events:none}
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .toast.err{border-color:rgba(178,58,58,.6);color:#F0B0B0}
+  /* 帖子/评论/私聊里的链接（由 RichText.rich 生成） */
+  a[target="_blank"]{color:var(--cyan);text-decoration:none}
+  a[target="_blank"]:hover{text-decoration:underline}
+  a[target="_blank"]{word-break:break-all}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <a class="brand" href="index.html"><span class="mark">BT</span>黑流领航</a>
+  <span class="path">帖子</span>
+  <span class="sp"></span>
+  <span class="ver">1.0</span>
+</div>
+
+<div class="app">
+  <aside class="side">
+  <div class="theme-card">
+    <div class="kicker">THEME</div>
+    <b>沉沦者的黑流树海</b>
+    <span>ROGUE 6 · 平面探索</span>
+  </div>
+  <div class="grp">探索</div>
+  <a href="index.html"><span class="i">01</span>档案</a>
+  <a href="nodes.html"><span class="i">02</span>节点<span class="meta">27</span></a>
+  <a href="mechanics.html"><span class="i">03</span>机制</a>
+  <a href="relics.html"><span class="i">04</span>藏品池<span class="meta">301</span></a>
+  <a href="nodetable.html"><span class="i">05</span>节点表</a>
+  <a href="stats.html"><span class="i">06</span>统计</a>
+  <a href="community.html"><span class="i">07</span>广场</a>
+  <a href="friends.html"><span class="i">08</span>好友</a>
+  <div class="grp">工具</div>
+  <a href="planner.html"><span class="i">09</span>地图规划<span class="meta">64</span></a>
+  <div class="grp" data-admin>管理</div>
+  <a data-admin href="users.html"><span class="i">10</span>用户管理</a>
+  <a data-admin href="moderation.html"><span class="i">11</span>内容管理</a>
+  <div class="grp">更多</div>
+  <a href="sponsor.html"><span class="i">12</span>赞助</a>
+  <a href="about.html"><span class="i">13</span>关于</a>
+  <div class="side-foot">数据：路标档案 / 游戏内口径<br>口径见「机制速查」</div>
+</aside>
+
+  <main class="content">
+    <div style="margin-bottom:12px"><a href="community.html" style="color:var(--cyan);font-size:13px">← 返回广场</a></div>
+
+    <div class="post" id="post">
+      <div class="empty">加载中…</div>
+    </div>
+
+    <div class="cmts">
+      <div class="kicker" style="margin-bottom:6px">评论</div>
+      <div id="comments"><div class="empty">加载中…</div></div>
+      <div class="cmt-form">
+        <input id="cmt" maxlength="1000" placeholder="说两句…（回车发送）">
+        <button class="btn primary" id="send">发送</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="js/auth.js?v=20245e6d"></script>
+<script src="js/rich.js?v=36e8fd85"></script>
+<script src="js/post.js?v=14472222"></script>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

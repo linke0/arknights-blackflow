@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     代码与验证  code.html
+     ----------------------------------------------------------------------------
+     管理端文档页（仅 admin）：回答「能不能跑、测了什么、能不能上线」。
+     五张表分别是：
+       交付清单对账 —— 4 项要求逐条对到具体文件
+       运行           —— 从建库到起服务的完整命令序列
+       测试分组       —— 9 个测试文件、88 项，各自覆盖什么
+       环境变量       —— 生产部署必须设置的两项
+       结论           —— 课程交付 / 开发基线 / 生产上线 三种用途的可行性判断
+     纯静态内容，无交互。
+     ========================================================================= -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080D">
+<title>代码与验证 · 黑流领航</title>
+<link rel="stylesheet" href="css/app.css?v=60eb9e9b">
+<!-- role-boot: 首帧前写好角色，避免导航管理段闪一下（改这里要重跑 tools/gen_nav.py） -->
+<script>
+try{
+  var _s = JSON.parse(localStorage.getItem("heiliu-session") || "null");
+  document.documentElement.setAttribute("data-role", (_s && _s.role) || "guest");
+}catch(e){
+  document.documentElement.setAttribute("data-role", "guest");
+}
+</script>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html"><span class="mark">BT</span>黑流领航</a>
+  <span class="path">项目 / 代码与验证</span>
+  <span class="sp"></span>
+  <span class="ver">1.0</span>
+</div>
+<div class="app">
+  <!-- 侧栏：与其他页统一的四段结构；本页高亮「代码与验证」（管理组内） -->
+  <aside class="side">
+  <div class="theme-card">
+    <div class="kicker">THEME</div>
+    <b>沉沦者的黑流树海</b>
+    <span>ROGUE 6 · 平面探索</span>
+  </div>
+  <div class="grp">探索</div>
+  <a href="index.html"><span class="i">01</span>档案</a>
+  <a href="nodes.html"><span class="i">02</span>节点<span class="meta">27</span></a>
+  <a href="mechanics.html"><span class="i">03</span>机制</a>
+  <a href="relics.html"><span class="i">04</span>藏品池<span class="meta">301</span></a>
+  <a href="nodetable.html"><span class="i">05</span>节点表</a>
+  <a href="stats.html"><span class="i">06</span>统计</a>
+  <a href="community.html"><span class="i">07</span>广场</a>
+  <a href="friends.html"><span class="i">08</span>好友</a>
+  <div class="grp">工具</div>
+  <a href="planner.html"><span class="i">09</span>地图规划<span class="meta">64</span></a>
+  <div class="grp" data-admin>管理</div>
+  <a data-admin href="users.html"><span class="i">10</span>用户管理</a>
+  <a data-admin href="moderation.html"><span class="i">11</span>内容管理</a>
+  <div class="grp">更多</div>
+  <a href="sponsor.html"><span class="i">12</span>赞助</a>
+  <a href="about.html"><span class="i">13</span>关于</a>
+  <div class="side-foot">数据：路标档案 / 游戏内口径<br>口径见「机制速查」</div>
+</aside>
+
+  <main class="content">
+    <div class="kicker">PROJECT / CODE</div>
+    <h1>怎么跑，测了什么，还差什么</h1>
+    <p class="lead">33 张业务表 · 114 个接口 · 88 项测试 · 迁移 v14。本页只讲工程事实。</p>
+
+    <!-- ① 交付清单：把「要求」和「实际落到哪个文件」对齐，防止只说做了不指证据 -->
+    <h2>交付清单对账</h2>
+    <div class="tw"><table>
+      <thead><tr><th>#</th><th>要求</th><th>落在哪</th><th>状态</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>6 个需求的改动方案</td><td>PRD 13.1–13.6 + 13.8</td><td class="ok">完成</td></tr>
+        <tr><td>2</td><td>改造后的 SQLAlchemy Model</td><td><code>backend/models.py</code></td><td class="ok">建库 26 张</td></tr>
+        <tr><td>3</td><td>每个改动的验证查询</td><td><code>backend/tests/</code></td><td class="ok">88 项通过</td></tr>
+        <tr><td>4</td><td>设计说明：6 段「为什么」</td><td>PRD 13.1–13.6 / 13.9 / 13.10</td><td class="ok">完成</td></tr>
+      </tbody></table></div>
+
+    <!-- ② 运行：从零到能访问 /docs 的最小命令序列，顺序不能乱（先建表再测） -->
+    <h2>运行</h2>
+    <pre><code>cd backend
+pip install -r requirements.txt
+
+python init_db.py --seed      # 建 34 张表 + 示例玩家（DemoPass123）
+pytest tests/ -q              # 88 passed
+python smoke_test.py          # 注册→登录→建局面→确认→导图→推荐→采纳
+uvicorn app:app --reload      # http://127.0.0.1:8000/docs</code></pre>
+    <!-- 部署硬门槛：这两个变量不设，生产模式会直接启动失败（故意的，避免带默认密钥上线） -->
+    <div class="msg warn on"><b>部署前提</b>：生产必须设置 <code>BLACKFLOW_SECRET_KEY</code>（≥32 字符）
+      与 <code>BLACKFLOW_CORS_ORIGINS</code>，否则启动直接失败。</div>
+
+    <!-- ③ 测试分组：按文件列出项数与覆盖范围，方便抽查某一类风险 -->
+    <h2>测试分组</h2>
+    <div class="tw"><table>
+      <thead><tr><th>文件</th><th class="num">项数</th><th>覆盖</th></tr></thead>
+      <tbody>
+        <tr><td><code>test_security.py</code></td><td class="num">12</td><td>伪造/过期令牌、越权、提权、上传白名单</td></tr>
+        <tr><td><code>test_snapshot_flow.py</code></td><td class="num">14</td><td>确认闸门、推荐前置、步骤出口、分享权限、软删除</td></tr>
+        <tr><td><code>test_constraints.py</code></td><td class="num">8</td><td>唯一键/CHECK/外键、券限领、真并发</td></tr>
+        <tr><td><code>test_engine_api.py</code></td><td class="num">6</td><td>真实边、预算约束、模式权重、对局幂等</td></tr>
+        <tr><td><code>test_idempotency_ratelimit.py</code></td><td class="num">9</td><td>保存幂等、软删复活、序号唯一、限流</td></tr>
+        <tr><td><code>test_sponsorship.py</code></td><td class="num">8</td><td>赞助授权/撤销/幂等、pro 权益、审计</td></tr>
+        <tr><td><code>test_backfill.py</code></td><td class="num">5</td><td>指纹回填、重复置空、升级后重存仍幂等</td></tr>
+        <tr><td><code>test_naming_config.py</code></td><td class="num">12</td><td>命名扫描 + 密钥与 CORS 守卫</td></tr>
+        <tr><td><code>test_hardening.py</code></td><td class="num">14</td><td>登出吊销、配额清理、置信度定位、词条校验</td></tr>
+      </tbody></table></div>
+
+    <!-- ④ 环境变量：默认值 + 生产环境的行为差异 -->
+    <h2>环境变量</h2>
+    <div class="tw"><table>
+      <thead><tr><th>变量</th><th>默认</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>BLACKFLOW_ENV</code></td><td>dev</td><td>production 强制校验密钥与 CORS</td></tr>
+        <tr><td><code>BLACKFLOW_SECRET_KEY</code></td><td>无</td><td>≥32 字符；生产未设置直接失败</td></tr>
+        <tr><td><code>BLACKFLOW_CORS_ORIGINS</code></td><td>本地 5173</td><td>逗号分隔白名单，禁止 *</td></tr>
+        <tr><td><code>BLACKFLOW_UPLOAD_QUOTA_MB</code></td><td>200</td><td>单用户上传总量上限</td></tr>
+      </tbody></table></div>
+
+    <!-- ⑤ 结论：三种用途分开判断，明确说出「生产上线不可以」及其缺口 -->
+    <h2>结论</h2>
+    <div class="tw"><table>
+      <thead><tr><th>用途</th><th>判断</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>课程 / 评审交付</td><td class="ok">可以</td><td>4 项清单齐全，88 项测试可复现</td></tr>
+        <tr><td>作为开发基线</td><td class="warn">有条件可以</td><td>契约可用；14 张表与权重需排期</td></tr>
+        <tr><td>生产上线</td><td class="bad">不可以</td><td>缺 OCR、前端、病毒扫描 / argon2 / PG 适配</td></tr>
+      </tbody></table></div>
+
+    <footer class="foot">
+      <span>黑流领航 · 数据库设计改表实战</span>
+      <span>非官方二次创作 · 版权归上海鹰角网络科技有限公司</span>
+    </footer>
+  </main>
+</div>
+<script src="js/auth.js?v=20245e6d"></script>
+
+<!-- AI 客服「米格鲁」浮窗（js/support.js 动态建 DOM） -->
+<link rel="stylesheet" href="css/support.css?v=3def2f6e">
+<script src="js/support.js?v=1757a4f2"></script>
+</body>
+</html>

@@ -1,0 +1,427 @@
+/* ============================================================================
+ * 全站公共样式  app.css
+ * ----------------------------------------------------------------------------
+ * 所有页面共用这一份样式表，页面专属样式写在各 HTML 的 <style> 里。
+ * 文件按「先变量、后骨架、再组件」的顺序排列，分区如下：
+ *   ① 变量       —— 颜色、字体、圆角（改主题只动这里）
+ *   ② 顶栏       —— 固定在顶部，滚动时始终可见
+ *   ③ 外壳       —— 左侧导航 + 右侧内容的网格
+ *   ④ 通用排版   —— 标题、段落、代码块
+ *   ⑤ 卡片与网格 —— .grid / .g2 .g3 .g4 / .card / KPI 数字卡
+ *   ⑥ 表格       —— 表头吸顶、数字列右对齐（含 PK/FK 标签与状态色）
+ *   ⑦ 表单控件   —— 输入框、按钮、分段按钮
+ *   ⑧ 提示条     —— .msg 默认隐藏，加 .on 才显示（避免占位空白）
+ *   ⑨ 规划器/表浏览器/抽屉
+ *   ⑩ 响应式     —— 1180px、900px 两个断点
+ *
+ * 注意 类名 .bar 是「进度条」（高 5px）。规划器的工具栏早期也用了 .bar，
+ *    结果被压成 5px，现已改名 .toolbar。新增工具栏时不要再占用 .bar。
+ * ==========================================================================*/
+
+/* ① 变量：改主题只需要改这一段
+    bg 页面底色 / panel 卡片 / panel2 次级面 / raise 悬停与选中
+    line 分割线（两级）/ fg 主文字 / dim 次文字 / faint 弱文字
+    cyan 主强调色（青，表示「可操作」）/ amber 警示 / blood 危险 / moss 小标题绿 */
+:root{
+  /* 黑流树海：底色取自主题的「深渊黑潮」，不是纯黑也不是森林绿。
+     面板三层由深到浅，靠明度差分层，不靠边框堆叠。 */
+  --bg:#05080D; --panel:#0A121B; --panel2:#0D1824; --raise:#122231;
+  --line:rgba(88,144,164,.20); --line2:rgba(96,168,186,.40);
+  --fg:#D8E7EC; --dim:#7E95A4; --faint:#4E6472;
+  /* cyan 是「可操作」的唯一强调色；violet 是虚雾（信息/未定），只在副线用；
+     amber 警示、blood 危险，两者不透支到装饰上。 */
+  --cyan:#3FE0C8; --steel:#6FA8B8; --amber:#E8A33D; --blood:#C0453F; --moss:#3A7E86;
+  --abyss:#123243; --violet:#7E72C8; --glow:rgba(63,224,200,.30);
+  --mono:"JetBrains Mono","DIN Alternate","Roboto Mono",ui-monospace,Menlo,Consolas,monospace;
+  --sans:"Source Han Sans SC","Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --r:12px;
+  /* 告诉浏览器这是深色界面：画布默认底色、原生控件、滚动条都按深色渲染。
+     不写这一条，页面切换的瞬间会先刷出一层白底（浏览器画布默认白），
+     也就是切页时那一下"闪白"。 */
+  color-scheme:dark;
+}
+/* 把底色画在 <html> 上：body 还没解析出来时，画布用的是 html 的背景，
+   这样每次跳转的第一帧就是深色，不会白闪。 */
+html{background:#05080D}
+*{box-sizing:border-box}
+/* hidden 属性必须压过组件自己的 display：
+   批量操作条写的是 .batchbar{display:flex}，同优先级下会把 hidden 的 display:none 覆盖，
+   结果「已选 0 人」也一直显示。给 hidden 加 !important 一次性兜住所有同类问题。 */
+[hidden]{display:none !important}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);
+  line-height:1.7;-webkit-font-smoothing:antialiased}
+a{color:var(--cyan);text-decoration:none}
+::selection{background:rgba(63,224,200,.25)}
+
+/* 深色滚动条：Windows 默认是浅灰槽 + 白滑块，放在深底页面里像一道裂口。
+   桌面版更明显——一个窗口里有四五个独立滚动区，白条会抢视线。
+   scrollbar-color 只有 Firefox 认，Chrome/Electron 走 -webkit- 那一套。 */
+html{scrollbar-color:rgba(88,144,164,.55) transparent;scrollbar-width:thin}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(88,144,164,.42);border-radius:6px;
+  border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:rgba(63,224,200,.42);background-clip:padding-box}
+::-webkit-scrollbar-corner{background:transparent}
+
+/* 侧栏的滚动条要「看得见」：它正好卡在导航栏与邻列的接缝上，
+   做成半透明就跟死区一样——用户会以为那一竖条点不动。
+   给一条可见的轨道 + 常驻滑块，同时用 scrollbar-gutter 预留位置，
+   免得滚动条出现/消失时整列宽度跳动。 */
+.side{scrollbar-gutter:stable}
+.side::-webkit-scrollbar{width:12px}
+.side::-webkit-scrollbar-track{background:rgba(4,8,12,.72);
+  border-left:1px solid var(--line)}
+.side::-webkit-scrollbar-thumb{background:rgba(104,152,172,.7);border-radius:6px;
+  border:2px solid transparent;background-clip:padding-box}
+.side::-webkit-scrollbar-thumb:hover{background:rgba(63,224,200,.65);background-clip:padding-box}
+
+/* ② 顶栏：sticky 吸顶 + 半透明毛玻璃；右侧 .who 由 auth.js 动态插入 */
+.topbar{position:sticky;top:0;z-index:60;height:54px;display:flex;align-items:center;
+  gap:18px;padding:0 18px;background:rgba(6,10,9,.94);border-bottom:1px solid var(--line);
+  backdrop-filter:blur(8px)}
+.brand{display:flex;align-items:center;gap:9px;font-weight:600;color:var(--fg);white-space:nowrap}
+/* 品牌方块：BT 字母徽标 */
+.brand .mark{width:24px;height:24px;border:1px solid var(--cyan);border-radius:7px;
+  display:grid;place-items:center;font-family:var(--mono);font-size:11px;color:var(--cyan)}
+.topbar .path{font-family:var(--mono);font-size:11.5px;color:var(--faint)}
+.topbar .sp{flex:1}                       /* 弹性占位，把右侧元素推到最右 */
+.topbar .ver{font-family:var(--mono);font-size:11px;color:var(--faint);
+  border:1px solid var(--line);border-radius:999px;padding:3px 9px}
+/* 后台专用徽章：C 端页没有，一眼看出自己处在管理端（与用户端做区分） */
+.topbar .admin-badge{font-size:10.5px;color:var(--amber);
+  border:1px solid rgba(232,163,61,.5);background:rgba(232,163,61,.1);
+  border-radius:999px;padding:3px 9px;font-family:var(--mono);letter-spacing:.04em}
+
+/* ③ 外壳：左侧固定 212px 导航 + 右侧自适应内容；导航自身吸顶可独立滚动 */
+/* 侧栏列宽必须和下面 .side 的 width 一致（都是 224）：
+   网格列 212 + 侧栏写死 224 的话，侧栏会溢出 12px 盖住右邻内容，
+   在地图规划页就会表现为「两栏交界处点不到」。 */
+.app{display:grid;grid-template-columns:224px minmax(0,1fr);min-height:calc(100vh - 54px)}
+.side{border-right:1px solid var(--line);padding:16px 12px 40px;position:sticky;
+  top:54px;height:calc(100vh - 54px);overflow:auto}
+/* 分组标题：全大写小字，纯装饰性分隔 */
+.side .grp{font-family:var(--mono);font-size:10px;letter-spacing:.18em;color:var(--faint);
+  padding:14px 10px 6px;text-transform:uppercase}
+.side a{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;
+  color:var(--dim);font-size:13.5px}
+.side a:hover{background:var(--panel);color:var(--fg)}
+.side a.on{background:var(--raise);color:var(--cyan)}   /* 当前页高亮 */
+.side a span.i{font-family:var(--mono);font-size:10.5px;color:var(--faint);min-width:16px}
+.side a.on span.i{color:var(--cyan)}
+.side .note{font-size:11.5px;color:var(--faint);padding:10px;line-height:1.6}
+/* 内容区用 flex + 页脚 margin-top:auto，保证内容少时页脚也贴在底部而不是浮在中间 */
+main.content{min-width:0;padding:26px 26px 70px;display:flex;flex-direction:column;
+  min-height:calc(100vh - 54px)}
+main.content>footer.foot{margin-top:auto}
+
+/* ④ 通用排版：kicker 是标题上方那行全大写小字，用来放栏目名 */
+.kicker{font-family:var(--mono);font-size:11px;letter-spacing:.22em;color:var(--moss);
+  text-transform:uppercase}
+h1{font-size:27px;margin:8px 0 8px;font-weight:600;letter-spacing:-.01em}
+h1 .accent{color:var(--cyan)}
+.lead{color:var(--dim);font-size:14.5px;margin:0 0 4px;max-width:760px}
+h2{font-size:16px;margin:26px 0 10px;font-weight:600}
+h3{font-size:14.5px;margin:18px 0 6px;font-weight:600}
+p{color:var(--dim);font-size:14px;margin:8px 0}
+small{font-size:12px;color:var(--faint)}
+code{font-family:var(--mono);font-size:12.5px;color:var(--cyan);background:rgba(63,224,200,.08);
+  padding:1px 5px;border-radius:4px}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;
+  overflow:auto;font-family:var(--mono);font-size:12.5px;line-height:1.6}
+pre code{background:none;padding:0;color:inherit}
+
+/* ⑤ 卡片与网格：.grid 只负责 gap，列数由 .g2/.g3/.g4 决定
+   .kpi 是数字指标卡（大数字 + 小标签），用在评审台账和工作台 */
+.grid{display:grid;gap:12px}
+.g2{grid-template-columns:repeat(2,1fr)}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g4{grid-template-columns:repeat(4,1fr)}
+.card{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);padding:16px}
+.card h3{margin:0 0 6px}
+.card p{margin:0;font-size:13px}
+/* 可点击卡片（a.card）才有悬停位移，纯内容卡不加，避免误以为能点 */
+a.card{display:block;transition:border-color .16s,background .16s,transform .16s}
+a.card:hover{border-color:var(--line2);background:var(--panel2);transform:translateY(-2px)}
+.kpi b{display:block;font-family:var(--mono);font-size:24px;color:var(--cyan);line-height:1.2}
+.kpi span{font-size:11.5px;color:var(--dim)}
+
+/* ⑥ 表格：外层 .tw 负责圆角与横向滚动，表头 sticky 吸顶
+   .num 列右对齐等宽（数字比较更直观）；.tag 是 PK/FK 之类的小标签
+   状态色 .ok/.warn/.bad/.mute 在表格里也用于单元格文字 */
+.tw{overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 11px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--moss);font-weight:400;background:var(--panel2);position:sticky;top:0;z-index:1}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:rgba(62,107,82,.08)}
+td.num,th.num{font-family:var(--mono);text-align:right;white-space:nowrap}
+.tag{display:inline-block;font-family:var(--mono);font-size:10px;padding:2px 7px;
+  border-radius:999px;border:1px solid var(--line);color:var(--dim)}
+.tag.pk{color:var(--amber);border-color:rgba(232,163,61,.45)}    /* 主键：琥珀 */
+.tag.fk{color:var(--steel);border-color:rgba(111,168,184,.45)}  /* 外键：钢蓝 */
+.tag.nn{color:var(--dim)}
+/* 语义色：ok 青 / warn 琥珀 / bad 红 / mute 灰。全文统一用这四个，不另造颜色 */
+.ok{color:var(--cyan)}.warn{color:var(--amber)}.bad{color:var(--blood)}.mute{color:var(--faint)}
+
+/* ⑦ 表单控件：输入框统一深底细边，聚焦时描边变青色
+   分段按钮 .seg 用于「筛选/排序」这类互斥选项，选中态填充 */
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:10px}
+.field label{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;color:var(--moss);
+  text-transform:uppercase}
+select,input[type=text],input[type=number],input[type=search],input[type=password],input[type=email]{
+  background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--fg);
+  padding:7px 10px;font-family:var(--sans);font-size:13px;outline:none}
+select:focus,input:focus{border-color:var(--cyan)}
+input[type=range]{accent-color:var(--cyan);width:100%}
+.btn{background:var(--panel2);border:1px solid var(--line);color:var(--fg);border-radius:8px;
+  padding:7px 13px;font-size:13px;cursor:pointer;font-family:var(--sans)}
+.btn:hover{border-color:var(--line2);background:var(--raise)}
+.btn.primary{background:var(--cyan);color:#04120E;border-color:var(--cyan);font-weight:600}
+.btn.primary:hover{filter:brightness(1.06)}
+.btn.sm{padding:4px 9px;font-size:12px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{background:var(--panel2);border:1px solid var(--line);color:var(--dim);
+  border-radius:999px;padding:5px 11px;font-size:12.5px;cursor:pointer}
+.seg button.on{background:var(--cyan);border-color:var(--cyan);color:#04120E;font-weight:600}
+.hint{font-size:12px;color:var(--faint);line-height:1.6}
+
+/* ⑧ 提示条：默认 display:none，脚本加 .on 才出现
+   四种语义：无修饰（中性说明）/ .warn 警告 / .bad 错误 / .ok 成功
+   规划器的错误码提示（422/409）就是 .msg.bad */
+.msg{border:1px solid var(--line);border-radius:9px;padding:9px 12px;font-size:12.5px;
+  color:var(--dim);background:var(--panel2);margin:10px 0;display:none}
+.msg.on{display:block}
+.msg.warn{border-color:rgba(232,163,61,.5);background:rgba(232,163,61,.08);color:#E8CFA6}
+.msg.bad{border-color:rgba(178,58,58,.55);background:rgba(178,58,58,.1);color:#E9B4B4}
+.msg.ok{border-color:rgba(63,224,200,.5);background:rgba(63,224,200,.08);color:#B9F2E8}
+
+/* ⑨-a 规划器（三栏）：.planner 是旧版三栏容器，现版本用 planner.html 里的 .tool-grid
+   #map / .cell / .node-c / .edge 这些 SVG 样式被两个版本共用，改的时候注意别影响另一方
+   .edge-hit 是 12px 的透明热区，让细线也好点中 */
+.planner{display:grid;grid-template-columns:250px minmax(0,1fr) 320px;gap:14px;align-items:start}
+.panel{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);padding:14px}
+.panel .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;color:var(--moss);text-transform:uppercase}
+/* 地图配色单独一套：底比页面更深，格子靠极淡的线区分，
+   避免几十个格子同时抢视线。连线用「暗潮青」，最优路径才提亮到 --cyan。 */
+#map{width:100%;height:auto;display:block;border-radius:8px;background:#060D13;touch-action:manipulation}
+.cell{fill:#091620;stroke:#17303C;stroke-width:1}
+.cell:hover{fill:#0D2130}
+.node-c{cursor:pointer}
+.node-c circle{fill:#0B1D2A;stroke:#35636B;stroke-width:1.2}
+.node-c text{font-family:var(--sans);font-size:10px;fill:#D8E7EC;pointer-events:none}
+.node-c.start circle{stroke:var(--amber);stroke-width:2.4;fill:rgba(232,163,61,.12)}
+.node-c.picked circle{stroke:var(--cyan);stroke-width:2.4;filter:drop-shadow(0 0 4px rgba(63,224,200,.5))}
+.edge{stroke:#2A5566;stroke-width:1.6;fill:none}
+.edge.best{stroke:var(--cyan);stroke-width:3}
+.edge-hit{stroke:transparent;stroke-width:12;fill:none;cursor:pointer}
+.edge-hit:hover{stroke:rgba(63,224,200,.18)}
+.routes{display:flex;flex-direction:column;gap:8px}
+.rt{border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:var(--panel2);cursor:pointer}
+.rt:hover{border-color:var(--line2)}
+.rt.on{border-color:rgba(63,224,200,.6);background:rgba(63,224,200,.06)}
+.rt .h{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.rt .h b{font-size:13px}
+.rt .h em{font-family:var(--mono);font-style:normal;font-size:12px;color:var(--cyan)}
+.rt .p{font-family:var(--mono);font-size:11px;color:var(--dim);margin-top:4px;line-height:1.6}
+.rt .m{font-size:11.5px;color:var(--faint);margin-top:4px}
+
+/* ⑨-b 表浏览器：左窄右宽。.tlist 独立滚动（高度撑满视口减去顶栏），
+   .domgrp 是域分组标题，同样 sticky 吸顶，滚动时知道自己在哪个域 */
+.dbl{display:grid;grid-template-columns:250px minmax(0,1fr);gap:14px;align-items:start}
+/* 子项必须允许收缩：grid 默认 min-width:auto，长表名会把整列撑出屏幕 */
+.dbl>section{min-width:0}
+.dbl .tlist{min-width:0}
+.tlist{max-height:calc(100vh - 190px);overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.tlist .it{display:block;padding:8px 11px;border-bottom:1px solid var(--line);cursor:pointer}
+.tlist .it:hover{background:var(--panel2)}
+.tlist .it.on{background:var(--raise)}
+.tlist .it b{font-family:var(--mono);font-size:12.5px;color:var(--fg);font-weight:400}
+.tlist .it span{display:block;font-size:11px;color:var(--faint)}
+.domgrp{font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--moss);
+  padding:9px 11px 5px;background:var(--panel2);position:sticky;top:0;text-transform:uppercase}
+
+/* ⑨-c 右侧抽屉（节点速查用）：默认用 translateX 推到屏幕外，
+   加 .on 滑入。用 transform 而不是 display，才有过渡动画。 */
+.drawer{position:fixed;right:0;top:54px;bottom:0;width:360px;background:var(--panel);
+  border-left:1px solid var(--line);padding:18px;transform:translateX(105%);
+  transition:transform .22s;z-index:70;overflow:auto}
+.drawer.on{transform:none}
+.drawer .x{position:absolute;right:12px;top:10px;cursor:pointer;color:var(--faint);
+  background:none;border:0;font-size:18px}
+
+/* 进度条 .bar：只有 5px 高，用于「类别分布 / 五维均值 / 域分布」等横条。
+   注意 它就是那个曾被规划器工具栏误用的类名 —— 工具栏请用 .toolbar */
+.bar{height:5px;border-radius:3px;background:var(--panel2);overflow:hidden;margin-top:3px}
+.bar i{display:block;height:100%;background:var(--cyan)}   /* 内层 <i> 的 width 由脚本按百分比设置 */
+
+/* ⑩ 页脚：顶部细线 + 左右两端对齐；窄屏自动换行 */
+footer.foot{border-top:1px solid var(--line);margin-top:30px;padding:14px 0 0;
+  color:var(--faint);font-size:11px;font-family:var(--mono);display:flex;justify-content:space-between;
+  gap:10px;flex-wrap:wrap}
+
+/* ⑪ 响应式断点一：1180px —— 规划器右栏掉到第二行，左栏收窄 */
+@media (max-width:1180px){
+  .planner{grid-template-columns:220px minmax(0,1fr)}
+  .planner .right{grid-column:1/-1}
+}
+/* ⑫ 响应式断点二：900px —— 侧栏变成横向滚动条，所有多列网格退成单列 */
+@media (max-width:900px){
+  .app{grid-template-columns:1fr}
+  /* 侧栏基样式写死了 224px，窄屏下会变成一条只有 224 宽的横条、右边空一截 */
+  .side{width:auto;position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);
+    display:flex;gap:4px;overflow:auto;padding:8px 10px}
+  .side .grp{display:none}
+  /* 手机上主题卡与来源说明会把侧栏撑得很高，直接隐藏，只留可点的链接 */
+  .theme-card,.side-foot{display:none}
+  .side a{white-space:nowrap;padding:6px 9px}
+  .side .note{display:none}
+  main.content{padding:18px 14px 60px}
+  .planner{grid-template-columns:1fr}
+  .dbl{grid-template-columns:1fr}
+  .tlist{max-height:240px}
+  .g4{grid-template-columns:1fr 1fr}
+  .g3,.g2{grid-template-columns:1fr}
+  .drawer{width:100%;top:54px}
+}
+
+/* ⑬ 侧栏增强（追加在响应式之后，会覆盖上面的宽度设置）：
+   主题卡说明「当前只做哪个主题」，每项的 .meta 是右侧计数（节点 21 / 地图 54 张 / 表 26），
+   .side-foot 是底部的数据来源说明，用 margin-top:auto 推到侧栏最下 */
+.side{width:224px}
+
+/* 管理向内容（侧栏「管理」整段、页面里的管理员区块）默认隐藏，只有 admin 可见。
+   为什么要 CSS 兜一层：这些节点是跟 HTML 一起下发的，auth.js 要等 body 解析完
+   才把它们删掉；删掉之前普通玩家会先看到「管理」那 6 行，然后整段消失、
+   下方「更多」和页脚上移 200 多 px —— 每切一次页就闪一下。
+   role-boot 在 <head> 里已经写好了 html[data-role]，所以首帧就是对的。 */
+html:not([data-role="admin"]) [data-admin]{display:none}
+.theme-card{margin:6px 4px 12px;padding:12px;border:1px solid var(--line);border-radius:10px;
+  background:linear-gradient(160deg,rgba(63,224,200,.08),rgba(15,30,25,.6))}
+.theme-card b{display:block;font-size:13.5px;margin:6px 0 2px;line-height:1.5}
+.theme-card span{display:block;font-family:var(--mono);font-size:10px;color:var(--faint);letter-spacing:.08em}
+.side .grp{margin-top:14px}
+.side a .meta{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--faint)}
+.side a.on .meta{color:var(--cyan)}
+.side-foot{margin-top:auto;padding:12px;border-top:1px solid var(--line);
+  font-family:var(--mono);font-size:10px;color:var(--faint);line-height:1.7}
+
+/* 窄屏兜底：页面里不少地方用 inline style 写了「1fr 220px」这类多列 grid，
+   媒体查询管不到 inline，这里统一压成单列，避免把页面撑出横向滚动条。 */
+@media (max-width:560px){
+  main.content .grid[style]{grid-template-columns:1fr !important}
+
+  /* 手机顶栏：品牌 + 面包屑 + 版本 + 用户区挤在 390px 里会被拆成两三行，
+     导致「工作台」「管理员」「退出」各占两行。这里只留品牌与当前用户，
+     面包屑和版本号直接隐藏（这两个信息在页面标题里都有）。 */
+  .topbar{height:54px;padding:0 12px;gap:8px;overflow:hidden}
+  .topbar .path,.topbar .ver{display:none}
+  .topbar .brand{flex:0 0 auto}
+  .topbar .who{flex:0 0 auto;margin-left:auto !important;font-size:11px !important;
+    gap:6px !important}
+  .topbar .who > *{white-space:nowrap}
+}
+
+/* ============================================================================
+ * ⑭ 主题层：黑流树海
+ * ----------------------------------------------------------------------------
+ * 这一节只做视觉，不改任何布局尺寸 —— 整段删掉功能照旧，只是回到素色。
+ * 全部用 CSS 渐变实现，不引背景图：少一个请求就少一次阻塞。
+ *
+ * 底：深渊黑潮（#05080D），上方两团雾，左青（树海）右紫（虚雾）。
+ * 层：靠明度差分层，边框只做极淡收边，避免满屏画框线。
+ * 光：只有「可操作」和「当前」才发光，装饰不发光。
+ * ==========================================================================*/
+
+/* 页面底：三团静态径向渐变。no-repeat + 固定在顶部，滚动时不重绘。 */
+body{
+  background-color:var(--bg);
+  background-image:
+    radial-gradient(740px 500px at 12% -14%, rgba(63,224,200,.14), transparent 62%),
+    radial-gradient(760px 520px at 104% -16%, rgba(126,114,200,.07), transparent 62%),
+    radial-gradient(1200px 820px at 55% 108%, rgba(16,58,80,.7), transparent 74%);
+  background-repeat:no-repeat;
+}
+
+/* 顶栏：顶部一道「黑流」渐变（青→紫→金），底边一道极淡光带做收口。
+   两条都是伪元素，不占 DOM，也不影响 54px 的高度。 */
+.topbar{background:rgba(5,8,13,.9)}
+.topbar::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;opacity:.7;
+  background:linear-gradient(90deg,rgba(63,224,200,0),rgba(63,224,200,.55) 18%,
+    rgba(126,114,200,.5) 52%,rgba(232,163,61,.35) 82%,rgba(232,163,61,0))}
+.topbar::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(63,224,200,.3),
+    rgba(126,114,200,.24),transparent)}
+
+/* 品牌徽标：从「空框」变成一小块发光玻璃，是页面上唯一固定的品牌锚点 */
+.brand .mark{border-color:rgba(63,224,200,.5);color:#6BF0DC;
+  background:linear-gradient(155deg,rgba(63,224,200,.2),rgba(126,114,200,.12));
+  box-shadow:0 0 14px -3px var(--glow)}
+
+/* 小标题前的短横：给每一节一个视觉起点，扫读时不容易串行 */
+.kicker::before{content:"";display:inline-block;width:16px;height:1px;background:currentColor;
+  opacity:.55;margin-right:9px;vertical-align:3px}
+h1 .accent{text-shadow:0 0 28px rgba(63,224,200,.3)}
+
+/* 卡片：上沿一道光、整块一点点纵向渐变，模拟「被雾打湿的玻璃」。
+   只给可点的 a.card 加 overflow，避免裁掉卡片内的下拉/浮层。 */
+.card{background:linear-gradient(180deg,rgba(19,38,52,.82),rgba(9,17,25,.95))}
+a.card{overflow:hidden;position:relative;
+  transition:border-color .16s,background .16s,transform .16s,box-shadow .16s}
+a.card::after{content:"";position:absolute;top:0;left:0;right:0;height:1px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(63,224,200,.28),transparent)}
+a.card:hover{border-color:rgba(63,224,200,.34);
+  box-shadow:0 16px 36px -20px #000,0 0 0 1px rgba(63,224,200,.07)}
+
+/* 侧栏：当前页左边一道发光竖条，比整块填充更容易一眼定位 */
+.side a{position:relative;transition:background .14s,color .14s}
+.side a.on{background:linear-gradient(90deg,rgba(63,224,200,.13),rgba(63,224,200,.02))}
+.side a.on::before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:2px;
+  border-radius:2px;background:var(--cyan);box-shadow:0 0 10px var(--glow)}
+.theme-card{background:linear-gradient(155deg,rgba(63,224,200,.11),
+  rgba(126,114,200,.07) 55%,rgba(9,16,24,.75))}
+
+/* 数字指标：只发光不加粗，避免和标题抢层级 */
+.kpi b{text-shadow:0 0 22px rgba(63,224,200,.25)}
+
+/* 主按钮：渐变压过纯色，顶部一抹高光让它像实体按键 */
+.btn.primary{background:linear-gradient(180deg,#57EEDC,#29C4AF);
+  box-shadow:0 6px 18px -10px var(--glow),inset 0 1px 0 rgba(255,255,255,.28)}
+.btn.primary:hover{filter:none;
+  box-shadow:0 8px 22px -8px rgba(63,224,200,.45),inset 0 1px 0 rgba(255,255,255,.32)}
+
+/* 表头：由深到更深的一条，和内容行明确分开；行悬停用极淡青光 */
+th{background:linear-gradient(180deg,#0E1B27,#0A131C 72%);
+  border-bottom-color:rgba(96,168,186,.28)}
+tbody tr:hover td{background:rgba(63,224,200,.045)}
+
+/* 输入聚焦：外扩一圈光晕，深色界面里比单纯改边框更容易看见 */
+select:focus,input:focus{border-color:rgba(63,224,200,.72);
+  box-shadow:0 0 0 3px rgba(63,224,200,.1)}
+
+/* 面板与折叠容器统一收边质感 */
+.panel,.tw{background:linear-gradient(180deg,rgba(13,24,36,.9),rgba(9,16,24,.95))}
+
+/* 图片统一约束：防止没有尺寸属性的图把布局顶开（CLS） */
+img{max-width:100%;height:auto}
+
+/* 系统开了「减少动态效果」就关掉所有过渡，避免前庭不适 */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition:none !important;animation:none !important}
+}
+
+/* 标题区的一团柔光：让每页首屏有个「光从左上照进来」的落点。
+   用 z-index:-1 夹在页面背景与文字之间，不参与布局，也不影响点击。 */
+h1{position:relative;z-index:0}
+h1::before{content:"";position:absolute;left:-26px;top:-30px;width:330px;height:130px;z-index:-1;
+  pointer-events:none;
+  background:radial-gradient(closest-side,rgba(63,224,200,.16),rgba(63,224,200,0))}
+
+/* 提示条里的「撤销」按钮：删除类操作后 7 秒内可撤回。
+   单独抽出来是因为社区页和详情页各有一份 .toast，按钮样式必须共用。 */
+.toast{display:flex;align-items:center;gap:10px}
+.toast-act{background:transparent;border:0;color:var(--cyan);font-size:12.5px;
+  font-family:var(--sans);cursor:pointer;padding:2px 8px;border-radius:6px;white-space:nowrap}
+.toast-act:hover{background:rgba(63,224,200,.14)}
